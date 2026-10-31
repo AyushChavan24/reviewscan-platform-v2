@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+  <title>Page unavailable · {{ business.name }}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/base.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/css/review.css?v={{ app_version }}">
+  <style nonce="{{ nonce }}">:root{--brand:{{ business.accent|hex }}}</style>
+</head>
+<body class="rv-body">
+<main class="rv" id="main">
+  <header class="rv-brand">
+    <div class="rv-band" aria-hidden="true"></div>
+    <div class="rv-identity"><span class="rv-logo" aria-hidden="true">{{ business.name[:1]|upper }}</span><p class="rv-name">{{ business.name }}</p></div>
+  </header>
+  <section class="rv-step rv-done">
+    <h1 class="rv-title">This review page is paused</h1>
+    <p class="rv-lede">{{ business.name }} isn't collecting reviews here right now. Please check back later or contact the business directly.</p>
+    {% if business.website %}<a class="btn btn-secondary btn-block" href="{{ business.website }}" target="_blank" rel="noopener noreferrer">Visit website</a>{% endif %}
+  </section>
+  <footer class="rv-foot"><a href="/privacy">Privacy</a></footer>
+</main>
+</body>
+</html>

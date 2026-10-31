@@ -1,0 +1,53 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import copy_button, brand_styles with context %}
+{% block title %}QR code · {{ business.name }}{% endblock %}
+{% block crumbs %}{% if auth.is_admin %}<a href="/admin/qr">QR codes</a>{% else %}<a href="/app" class="truncate">{{ business.name }}</a>{% endif %}{{ icon('chevron-right') }}<span aria-current="page">{{ business.name if auth.is_admin else 'QR code' }}</span>{% endblock %}
+{% block head %}{{ brand_styles([business]) }}<style nonce="{{ nonce }}">.card-mock{--on-brand:{{ '#111827' if on_dark_text else '#FFFFFF' }}}</style>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>QR code{% if auth.is_admin %} for {{ business.name }}{% endif %}</h1><p>Print the card for counters and tables, or use the PNG and SVG files in your own designs.</p></div>
+  {% if auth.is_admin %}<div class="actions"><a class="btn btn-secondary" href="/admin/businesses/{{ business.id }}">{{ icon('building-2') }}Business details</a></div>{% endif %}
+</div>
+
+{% if settings.public_origin_is_local %}
+<div class="alert alert-warning">{{ icon('triangle-alert') }}<span><strong>Don't print this yet.</strong> The code points to {{ settings.public_base_url }}, which phones can't open. Set <code>PUBLIC_BASE_URL</code> to the public https address first.</span></div>
+{% endif %}
+{% if not business.active %}
+<div class="alert alert-warning">{{ icon('ban') }}<span>This business is inactive, so the code opens an "unavailable" page until it's activated.</span></div>
+{% endif %}
+{% if not business.google_review_url %}
+<div class="alert alert-info">{{ icon('info') }}<span>No Google review link is set yet. The page still collects private feedback.</span></div>
+{% endif %}
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><div><h2>Review link</h2><p>The code opens this page</p></div></div>
+    <div class="card-body stack">
+      <div class="qr-frame"><img src="/app/businesses/{{ business.id }}/qr.png" alt="QR code linking to {{ url }}" width="240" height="240"></div>
+      <div class="url-box"><code>{{ url }}</code>{{ copy_button(url, 'Copy link') }}</div>
+      <div class="row"><a class="btn btn-ghost btn-sm" href="{{ url }}" target="_blank" rel="noopener">{{ icon('external-link') }}Open the page</a></div>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>Printable card</h2><p>54 × 86 mm, portrait</p></div></div>
+    <div class="card-body stack">
+      <div class="card-mock brand-{{ business.id }}" aria-label="Preview of the printed card" role="img">
+        <div class="band"><span class="dot">{{ business.name[:1]|upper }}</span><b>{{ business.name }}</b></div>
+        <div class="bodyc">
+          <h4>Scan to review</h4><small>Tell us how your visit went</small>
+          <img src="/app/businesses/{{ business.id }}/qr.png" alt="" width="150" height="150">
+          <span class="steps">1 Open camera &nbsp; 2 Scan the code &nbsp; 3 Share your experience</span>
+        </div>
+        <div class="url">{{ url.split('://')[-1] }}</div>
+      </div>
+      <div class="download-grid">
+        <a class="download" href="/app/businesses/{{ business.id }}/card.pdf"><span class="icon-box">{{ icon('printer') }}</span><span><strong>Card PDF</strong><span>One 54 × 86 mm card</span></span></a>
+        <a class="download" href="/app/businesses/{{ business.id }}/sheet.pdf"><span class="icon-box">{{ icon('file-text') }}</span><span><strong>A4 sheet PDF</strong><span>9 cards with crop marks</span></span></a>
+        <a class="download" href="/app/businesses/{{ business.id }}/qr.png?download=1"><span class="icon-box">{{ icon('image') }}</span><span><strong>PNG image</strong><span>High resolution</span></span></a>
+        <a class="download" href="/app/businesses/{{ business.id }}/qr.svg?download=1"><span class="icon-box">{{ icon('download') }}</span><span><strong>SVG vector</strong><span>For designers and print shops</span></span></a>
+      </div>
+      <p class="hint">Print at 100% scale (actual size). Test-scan a printed copy with two phones before handing cards out.</p>
+    </div>
+  </section>
+</div>
+{% endblock %}

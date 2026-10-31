@@ -1,0 +1,39 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import status_badge, empty, pager with context %}
+{% block title %}QR codes{% endblock %}
+{% block crumbs %}<span aria-current="page">QR codes</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>QR codes</h1><p>Download print-ready cards and QR files for every business. Codes point to <strong>{{ settings.public_base_url }}</strong>.</p></div>
+</div>
+{% if settings.public_origin_is_local %}
+<div class="alert alert-warning">{{ icon('triangle-alert') }}<span><strong>Don't print these yet.</strong> The public address is a local one, so customers' phones can't open it. Set <code>PUBLIC_BASE_URL</code> to your https domain first.</span></div>
+{% endif %}
+<form class="row" method="get" role="search">
+  <label class="sr-only" for="qr-q">Search businesses</label>
+  <input class="input search-inline" id="qr-q" type="search" name="q" value="{{ q }}" placeholder="Search businesses" maxlength="80">
+  <button class="btn btn-secondary" type="submit">{{ icon('search') }}Search</button>
+</form>
+{% if page.items %}
+<div class="qr-grid">
+  {% for b in page.items %}
+  <article class="card qr-tile">
+    <div class="between"><a class="truncate" href="/app/businesses/{{ b.id }}/qr"><strong>{{ b.name }}</strong></a>{{ status_badge(b.active) }}</div>
+    <img src="/app/businesses/{{ b.id }}/qr.png" alt="QR code for {{ b.name }}" width="120" height="120" loading="lazy">
+    <p class="hint truncate">/r/{{ b.slug }}</p>
+    <div class="row">
+      <a class="btn btn-primary btn-sm" href="/app/businesses/{{ b.id }}/card.pdf">{{ icon('printer') }}Card</a>
+      <a class="btn btn-secondary btn-sm" href="/app/businesses/{{ b.id }}/qr.png?download=1">PNG</a>
+      <a class="btn btn-secondary btn-sm" href="/app/businesses/{{ b.id }}/qr.svg?download=1">SVG</a>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" data-copy="{{ settings.public_base_url }}/r/{{ b.slug }}" title="Copy review link">{{ icon('copy') }}<span class="sr-only">Copy link for {{ b.name }}</span></button>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% if page.pages > 1 %}<div class="card">{{ pager(page, request, 'businesses') }}</div>{% endif %}
+{% elif q %}
+<div class="card">{{ empty('search', 'No businesses match', 'Try another search.') }}</div>
+{% else %}
+<div class="card">{{ empty('qr-code', 'No QR codes yet', 'Each business gets a QR code as soon as it is created.', '/admin/businesses/new', 'Add business') }}</div>
+{% endif %}
+{% endblock %}

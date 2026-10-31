@@ -1,0 +1,13 @@
+Private feedback for {{ business.name }}
+
+Rating: {{ feedback.rating }}/5 ({{ stars }})
+Submitted: {{ submitted }}
+Customer name: {{ feedback.name or "Not provided" }}
+Reply email: {{ feedback.email or "Not provided" }}
+
+Feedback:
+{{ feedback.message }}
+
+Open in ReviewScan: {{ dashboard_url }}
+
+This feedback was sent privately through your ReviewScan page. It was not published on Google.

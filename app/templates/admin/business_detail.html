@@ -1,0 +1,147 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import csrf, err, invalid, stars, email_badge, status_badge, monogram, brand_styles, empty, copy_button with context %}
+{% block title %}{{ business.name }}{% endblock %}
+{% block crumbs %}<a href="/admin/businesses">Businesses</a>{{ icon('chevron-right') }}<span aria-current="page" class="truncate">{{ business.name }}</span>{% endblock %}
+{% block head %}{{ brand_styles([business]) }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="title-row">
+    {{ monogram(business, 'lg') }}
+    <div>
+      <div class="title-row"><h1>{{ business.name }}</h1>{{ status_badge(business.active) }}</div>
+      <p>{{ INDUSTRIES.get(business.industry, 'General') }}{% if business.location %}, {{ business.location }}{% endif %}. Added {{ business.created_at|dt('%d %b %Y') }}.</p>
+    </div>
+  </div>
+  <div class="actions">
+    <a class="btn btn-secondary" href="/r/{{ business.slug }}" target="_blank" rel="noopener">{{ icon('external-link') }}Open review page</a>
+    <a class="btn btn-primary" href="/admin/businesses/{{ business.id }}/edit">{{ icon('pencil') }}Edit</a>
+  </div>
+</div>
+
+{% if not business.google_review_url %}
+<div class="alert alert-warning">{{ icon('triangle-alert') }}<span><strong>No Google review link yet.</strong> Customers can send private feedback but can't be sent to Google. <a href="/admin/businesses/{{ business.id }}/edit#google_review_url">Add the link</a>.</span></div>
+{% endif %}
+{% if not business.owner_email %}
+<div class="alert alert-info">{{ icon('mail') }}<span>No owner notification email is set, so feedback is saved without an email alert. <a href="/admin/businesses/{{ business.id }}/edit#owner_email">Add one</a>.</span></div>
+{% endif %}
+
+<div class="grid-main">
+  <div class="stack-lg">
+    <section class="card">
+      <div class="card-head"><h2>Details</h2></div>
+      <div class="card-body">
+        <dl class="dl">
+          <dt>Review page</dt><dd><a href="{{ url }}" target="_blank" rel="noopener">{{ url }}</a></dd>
+          <dt>Google review link</dt><dd>{% if business.google_review_url %}<a href="{{ business.google_review_url }}" target="_blank" rel="noopener noreferrer">{{ business.google_review_url }}</a>{% else %}<span class="muted">Not set</span>{% endif %}</dd>
+          <dt>Website</dt><dd>{% if business.website %}<a href="{{ business.website }}" target="_blank" rel="noopener noreferrer">{{ business.website }}</a>{% else %}<span class="muted">Not set</span>{% endif %}</dd>
+          <dt>Owner email</dt><dd>{{ business.owner_email or '—' }}</dd>
+          <dt>Accent colour</dt><dd><span class="row"><span class="monogram brand-{{ business.id }}" aria-hidden="true"></span><span class="num">{{ business.accent }}</span></span></dd>
+          <dt>Last updated</dt><dd>{{ business.updated_at|dt }} UTC</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><div><h2>Private feedback</h2><p><span class="num">{{ counts.total }}</span> total{% if counts.unread %}, <span class="num">{{ counts.unread }}</span> unread by the owner{% endif %}{% if counts.failed %}, <span class="num">{{ counts.failed }}</span> email failed{% endif %}</p></div>
+        <a class="btn btn-ghost btn-sm" href="/app/businesses/{{ business.id }}/feedback">View all</a></div>
+      {% if recent %}
+      <ul class="list">
+        {% for fb in recent %}
+        <li><a class="list-item" href="/app/feedback/{{ fb.id }}">
+          <span class="body">
+            <span class="between"><span class="row">{{ stars(fb.rating, 13) }}{{ email_badge(fb) }}</span><span class="meta">{{ fb.created_at|ago }}</span></span>
+            <span class="excerpt">{{ fb.message }}</span>
+          </span>
+        </a></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+        {{ empty('inbox', 'No feedback yet', 'Messages from customers who choose private feedback will show up here.') }}
+      {% endif %}
+    </section>
+
+    <section class="card" id="owners">
+      <div class="card-head"><div><h2>Owner access</h2><p>Owners see this business's feedback and QR code only.</p></div></div>
+      {% if owners %}
+      <ul class="list">
+        {% for u in owners %}
+        <li class="list-item owner-item">
+          <span class="avatar">{{ (u.name or u.email)[:1]|upper }}</span>
+          <span class="body"><span class="title">{{ u.name or u.email }}</span><span class="excerpt">{{ u.email }}{% if u.last_login_at %}. Last signed in {{ u.last_login_at|ago }}{% else %}. Hasn't signed in yet{% endif %}</span></span>
+          <span class="row owner-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-open-dialog="pw-{{ u.id }}">{{ icon('key-round') }}Reset password</button>
+            <form method="post" action="/admin/businesses/{{ business.id }}/owners/{{ u.id }}/remove" data-confirm="Remove {{ u.email }}'s access to {{ business.name }}? They'll be signed out." data-confirm-label="Remove access">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">{{ icon('trash-2') }}Remove</button></form>
+          </span>
+        </li>
+        <dialog id="pw-{{ u.id }}" aria-labelledby="pw-title-{{ u.id }}">
+          <form method="post" action="/admin/businesses/{{ business.id }}/owners/{{ u.id }}/password">
+            {{ csrf() }}
+            <div class="dialog-body">
+              <h2 id="pw-title-{{ u.id }}">Set a new password for {{ u.email }}</h2>
+              <p class="muted">They'll be signed out everywhere. Share the new password privately and ask them to change it in Account settings.</p>
+              <div class="field"><label for="pw-input-{{ u.id }}">New password</label><input class="input" id="pw-input-{{ u.id }}" name="password" type="password" minlength="12" required autocomplete="new-password"><p class="hint">At least 12 characters.</p></div>
+            </div>
+            <div class="dialog-actions"><button type="button" class="btn btn-secondary" data-close-dialog>Cancel</button><button class="btn btn-primary" type="submit">Set password</button></div>
+          </form>
+        </dialog>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <form class="card-body stack" method="post" action="/admin/businesses/{{ business.id }}/owners" novalidate data-busy-on-submit {% if owners %}data-collapsible{% endif %}>
+        {{ csrf() }}
+        <h3 class="section-title">{{ 'Add another owner' if owners else 'Give the owner a login' }}</h3>
+        <div class="form-grid">
+          <div class="field"><label for="owner-email">Email</label><input class="input" id="owner-email" name="email" type="email" required autocomplete="off" value="{{ owner_form.email if owner_form else '' }}" {{ invalid(errors, 'email') }}>{{ err(errors, 'email') }}</div>
+          <div class="field"><label for="owner-name">Name <span class="optional">(optional)</span></label><input class="input" id="owner-name" name="name" maxlength="120" autocomplete="off" value="{{ owner_form.name if owner_form else '' }}"></div>
+          <div class="field full"><label for="owner-password">Temporary password</label><input class="input" id="owner-password" name="password" type="password" minlength="12" autocomplete="new-password" {{ invalid(errors, 'password') }}>
+            <p class="hint">At least 12 characters. Not needed if this email already has an owner account.</p>{{ err(errors, 'password') }}</div>
+        </div>
+        <div><button class="btn btn-secondary" type="submit">{{ icon('user-plus') }}Grant access</button></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><div><h2>Danger zone</h2><p>Deleting removes the business, its suggestions and all its private feedback.</p></div></div>
+      <div class="card-body row">
+        <form action="/admin/businesses/{{ business.id }}/status" method="post" {% if business.active %}data-confirm="Deactivate {{ business.name }}? Its review page and QR code stop working until you activate it again." data-confirm-label="Deactivate"{% endif %}>
+          {{ csrf() }}<input type="hidden" name="active" value="{{ '0' if business.active else '1' }}">
+          <button class="btn btn-secondary" type="submit">{{ icon('power') }}{{ 'Deactivate' if business.active else 'Activate' }}</button>
+        </form>
+        <button type="button" class="btn btn-danger" data-open-dialog="delete-dialog">{{ icon('trash-2') }}Delete business</button>
+      </div>
+      <dialog id="delete-dialog" aria-labelledby="delete-title">
+        <form method="post" action="/admin/businesses/{{ business.id }}/delete">
+          {{ csrf() }}
+          <div class="dialog-body">
+            <h2 id="delete-title">Delete {{ business.name }}?</h2>
+            <p class="muted">This permanently deletes the review page, suggestions and <strong>{{ counts.total }}</strong> feedback message{{ '' if counts.total == 1 else 's' }}. Printed QR codes will stop working. Deactivating is usually the better choice.</p>
+            <div class="field"><label for="confirm-slug">Type <strong>{{ business.slug }}</strong> to confirm</label><input class="input" id="confirm-slug" name="confirm" required autocomplete="off" spellcheck="false" data-match="{{ business.slug }}"></div>
+          </div>
+          <div class="dialog-actions"><button type="button" class="btn btn-secondary" data-close-dialog>Cancel</button><button class="btn btn-danger-solid" type="submit" data-match-target disabled>Delete permanently</button></div>
+        </form>
+      </dialog>
+    </section>
+  </div>
+
+  <aside class="stack-lg">
+    <section class="card">
+      <div class="card-head"><h2>QR code</h2><a class="btn btn-ghost btn-sm" href="/app/businesses/{{ business.id }}/qr">Manage</a></div>
+      <div class="card-body stack">
+        <div class="qr-frame"><img src="/app/businesses/{{ business.id }}/qr.png" alt="QR code linking to {{ url }}" width="240" height="240"></div>
+        <div class="url-box"><code>{{ url }}</code>{{ copy_button(url, 'Copy') }}</div>
+        <div class="row">
+          <a class="btn btn-primary btn-sm" href="/app/businesses/{{ business.id }}/card.pdf">{{ icon('printer') }}Card PDF</a>
+          <a class="btn btn-secondary btn-sm" href="/app/businesses/{{ business.id }}/qr.png?download=1">{{ icon('download') }}PNG</a>
+          <a class="btn btn-secondary btn-sm" href="/app/businesses/{{ business.id }}/qr.svg?download=1">{{ icon('download') }}SVG</a>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><div><h2>Review suggestions</h2><p>{{ business.suggestions|length }} ready-to-edit sentences</p></div><a class="btn btn-ghost btn-sm" href="/admin/businesses/{{ business.id }}/suggestions">Edit</a></div>
+      <ul class="list">
+        {% for s in business.suggestions[:3] %}<li class="list-item"><span class="body"><span class="title">{{ s.title }}</span><span class="excerpt">{{ s.text }}</span></span></li>{% endfor %}
+      </ul>
+    </section>
+  </aside>
+</div>
+{% endblock %}

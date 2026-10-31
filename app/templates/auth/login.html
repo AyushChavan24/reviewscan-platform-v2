@@ -1,0 +1,41 @@
+{% extends "layouts/plain.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block body %}
+<div class="auth">
+  <main class="auth-panel" id="main">
+    <form class="auth-form" action="/login" method="post" novalidate data-busy-on-submit>
+      <a class="brand auth-mobile-brand" href="/login"><span class="brand-mark">{{ icon('star', 18, 'filled') }}</span><span class="brand-name">ReviewScan</span></a>
+      <div>
+        <h1>{{ title }}</h1>
+        <p class="lede">{{ subtitle }}</p>
+      </div>
+      {% if error %}<div class="alert alert-error" role="alert">{{ icon('circle-alert') }}<span>{{ error }}</span></div>{% endif %}
+      <input type="hidden" name="prelogin" value="{{ prelogin }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <input type="hidden" name="audience" value="{{ audience }}">
+      <div class="field">
+        <label for="email">Email</label>
+        <input class="input" id="email" name="email" type="email" autocomplete="username" required value="{{ email }}" {% if not email %}autofocus{% endif %}>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input class="input" id="password" name="password" type="password" autocomplete="current-password" required {% if email %}autofocus{% endif %}>
+      </div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
+      <p class="hint">Forgot your password? Ask your ReviewScan administrator to reset it. {% if audience != 'owner' %}<a href="/owner/login">Business owner sign in</a>{% else %}<a href="/admin/login">Administrator sign in</a>{% endif %}</p>
+    </form>
+  </main>
+  <aside class="auth-aside" aria-hidden="true">
+    <span class="brand"><span class="brand-mark">{{ icon('star', 18, 'filled') }}</span><span><span class="brand-name">ReviewScan</span><span class="brand-tag">QR reviews for local businesses</span></span></span>
+    <div>
+      <blockquote>Every table card and counter sticker becomes a quiet way to hear from customers.</blockquote>
+      <div class="flow">
+        <div>{{ icon('qr-code') }}Customer scans the code on the counter</div>
+        <div><span class="stars-mini">{% for i in range(5) %}{{ icon('star', 14) }}{% endfor %}</span>Rates the visit in one tap</div>
+        <div>{{ icon('send') }}Posts on Google or messages the owner privately</div>
+      </div>
+    </div>
+    <small>ReviewScan never posts reviews for customers.</small>
+  </aside>
+</div>
+{% endblock %}

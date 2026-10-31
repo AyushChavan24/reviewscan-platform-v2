@@ -1,0 +1,61 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import status_badge, monogram, brand_styles, empty, pager, csrf, copy_button with context %}
+{% block title %}Businesses{% endblock %}
+{% block crumbs %}<span aria-current="page">Businesses</span>{% endblock %}
+{% block head %}{{ brand_styles(page.items) }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Businesses</h1><p>Each business has its own review page, QR code, suggestions and private inbox.</p></div>
+  <div class="actions"><a class="btn btn-primary" href="/admin/businesses/new">{{ icon('plus') }}Add business</a></div>
+</div>
+
+<section class="card">
+  <form class="toolbar" method="get" role="search">
+    <div class="search">{{ icon('search') }}<label class="sr-only" for="q">Search by name, slug or owner email</label>
+      <input class="input" id="q" type="search" name="q" value="{{ q }}" placeholder="Name, slug or owner email" maxlength="80"></div>
+    <div class="segmented" role="group" aria-label="Filter by status">
+      {% for key, label in [('all','All'),('active','Active'),('inactive','Inactive')] %}
+      <a href="{{ query_with(request, status=None if key=='all' else key, page=None) }}" {% if status == key %}aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
+    {% if status != 'all' %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <button class="btn btn-secondary btn-sm" type="submit">Search</button>
+    {% if q %}<a class="btn btn-ghost btn-sm" href="{{ query_with(request, q=None, page=None) }}">{{ icon('x') }}Clear</a>{% endif %}
+  </form>
+
+  {% if page.items %}
+  <div class="table-wrap">
+    <table class="table stack-mobile">
+      <thead><tr><th scope="col">Business</th><th scope="col">Status</th><th scope="col">Owner email</th><th scope="col">Website</th><th scope="col">Feedback</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+      {% for b in page.items %}
+        {% set c = counts[b.id] %}
+        <tr>
+          <td class="primary-cell"><div class="biz-cell">{{ monogram(b) }}<div class="truncate"><a href="/admin/businesses/{{ b.id }}">{{ b.name }}</a><span class="sub truncate">/r/{{ b.slug }}</span></div></div></td>
+          <td data-label="Status">{{ status_badge(b.active) }}</td>
+          <td data-label="Owner email"><span class="truncate">{% if b.owner_email %}{{ b.owner_email }}{% else %}<span class="muted">Not set</span>{% endif %}</span></td>
+          <td data-label="Website">{% if b.website %}<a class="link-muted truncate" href="{{ b.website }}" target="_blank" rel="noopener noreferrer">{{ b.website.split('://')[-1].rstrip('/') }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td data-label="Feedback"><span class="row"><a class="link-muted num" href="/app/businesses/{{ b.id }}/feedback">{{ c.total }}</a>{% if c.failed %}<span class="badge badge-danger plain">{{ c.failed }} email failed</span>{% endif %}</span></td>
+          <td class="actions-cell"><div class="row">
+            <a class="btn btn-ghost btn-icon btn-sm" href="/r/{{ b.slug }}" target="_blank" rel="noopener" title="Open review page">{{ icon('external-link') }}<span class="sr-only">Open review page for {{ b.name }}</span></a>
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" data-copy="{{ settings.public_base_url }}/r/{{ b.slug }}" title="Copy review link">{{ icon('copy') }}<span class="sr-only">Copy review link for {{ b.name }}</span></button>
+            <a class="btn btn-ghost btn-icon btn-sm" href="/app/businesses/{{ b.id }}/qr" title="QR code">{{ icon('qr-code') }}<span class="sr-only">QR code for {{ b.name }}</span></a>
+            <a class="btn btn-ghost btn-icon btn-sm" href="/admin/businesses/{{ b.id }}/edit" title="Edit">{{ icon('pencil') }}<span class="sr-only">Edit {{ b.name }}</span></a>
+            <form action="/admin/businesses/{{ b.id }}/status" method="post" {% if b.active %}data-confirm="Deactivate {{ b.name }}? Its review page and QR code will stop working until you activate it again." data-confirm-label="Deactivate"{% endif %}>
+              {{ csrf() }}<input type="hidden" name="active" value="{{ '0' if b.active else '1' }}"><input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+              <button class="btn btn-ghost btn-icon btn-sm" type="submit" title="{{ 'Deactivate' if b.active else 'Activate' }}">{{ icon('power') }}<span class="sr-only">{{ 'Deactivate' if b.active else 'Activate' }} {{ b.name }}</span></button>
+            </form>
+          </div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager(page, request, 'businesses') }}
+  {% elif q or status != 'all' %}
+    {{ empty('search', 'No businesses match', 'Try a different name or clear the filters.', query_with(request, q=None, status=None, page=None), 'Clear filters', 'x') }}
+  {% else %}
+    {{ empty('building-2', 'Add your first business', 'Create a review page, connect its Google review link and print the QR card in a couple of minutes.', '/admin/businesses/new', 'Add business') }}
+  {% endif %}
+</section>
+{% endblock %}

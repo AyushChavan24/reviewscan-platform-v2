@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>New private feedback</title></head>
+<body style="margin:0;padding:0;background:#F8FAFC;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#111827;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F8FAFC;padding:32px 12px;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;overflow:hidden;">
+  <tr><td style="height:6px;background:{{ business.accent }};font-size:0;line-height:0;">&nbsp;</td></tr>
+  <tr><td style="padding:28px 28px 8px;">
+    <p style="margin:0 0 6px;font-size:13px;color:#64748B;">Private feedback for</p>
+    <h1 style="margin:0;font-size:22px;line-height:1.3;color:#111827;">{{ business.name }}</h1>
+  </td></tr>
+  <tr><td style="padding:16px 28px 0;">
+    <p style="margin:0;font-size:22px;letter-spacing:2px;color:#F59E0B;" aria-label="{{ feedback.rating }} out of 5 stars">{{ stars }}</p>
+    <p style="margin:4px 0 0;font-size:13px;color:#64748B;">{{ feedback.rating }} out of 5 · {{ submitted }}</p>
+  </td></tr>
+  <tr><td style="padding:20px 28px 0;">
+    <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:16px 18px;font-size:15px;line-height:1.6;white-space:pre-wrap;">{{ feedback.message }}</div>
+  </td></tr>
+  <tr><td style="padding:20px 28px 0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">
+      <tr><td style="padding:6px 0;color:#64748B;width:130px;">Customer name</td><td style="padding:6px 0;">{{ feedback.name or "Not provided" }}</td></tr>
+      <tr><td style="padding:6px 0;color:#64748B;">Reply email</td><td style="padding:6px 0;">{% if feedback.email %}<a href="mailto:{{ feedback.email }}" style="color:#4F46E5;">{{ feedback.email }}</a>{% else %}Not provided{% endif %}</td></tr>
+    </table>
+  </td></tr>
+  <tr><td style="padding:24px 28px 28px;">
+    <a href="{{ dashboard_url }}" style="display:inline-block;background:#4F46E5;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:14px;padding:11px 18px;border-radius:8px;">Open in ReviewScan</a>
+    <p style="margin:18px 0 0;font-size:12px;line-height:1.5;color:#64748B;">This feedback was sent privately through your ReviewScan page. It was not published on Google.{% if feedback.email %} Replying to this email will reach the customer.{% endif %}</p>
+  </td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

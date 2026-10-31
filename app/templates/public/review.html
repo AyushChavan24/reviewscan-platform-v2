@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="{{ business.accent|hex }}">
+  <meta name="description" content="Rate your visit to {{ business.name }}.">
+  <title>Rate your visit · {{ business.name }}</title>
+  <link rel="preload" href="/static/fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/base.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/css/review.css?v={{ app_version }}">
+  <style nonce="{{ nonce }}">:root{--brand:{{ business.accent|hex }}}</style>
+  <script type="application/json" id="review-config">{{ config|tojson }}</script>
+  <script type="module" src="/static/js/review.js?v={{ app_version }}"></script>
+</head>
+<body class="rv-body">
+<main class="rv" id="main">
+  <header class="rv-brand">
+    <div class="rv-band" aria-hidden="true"></div>
+    <div class="rv-identity">
+      <span class="rv-logo" aria-hidden="true">{% if business.logo_url %}<img src="{{ business.logo_url }}" alt="" referrerpolicy="no-referrer" data-fallback="{{ business.name[:1]|upper }}">{% else %}{{ business.name[:1]|upper }}{% endif %}</span>
+      <p class="rv-name">{{ business.name }}</p>
+      {% if business.location %}<p class="rv-location">{{ icon('map-pin', 14) }}{{ business.location }}</p>{% endif %}
+    </div>
+  </header>
+
+  <!-- Step: rate -->
+  <section class="rv-step" data-step="rate" aria-labelledby="rate-title">
+    <h1 id="rate-title" class="rv-title">{{ business.welcome_message or 'How was your visit?' }}</h1>
+    <p class="rv-lede">Tap a star to rate your experience.</p>
+    <div class="rv-stars" role="group" aria-label="Your rating">
+      {% for n, word in [(1,'Poor'),(2,'Fair'),(3,'Okay'),(4,'Good'),(5,'Excellent')] %}
+      <button type="button" class="rv-star" data-rating="{{ n }}" data-word="{{ word }}" aria-label="{{ n }} star{{ '' if n == 1 else 's' }}, {{ word }}">
+        <svg class="icon" width="44" height="44" aria-hidden="true" focusable="false"><use href="/static/icons.svg?v={{ app_version }}#star"></use></svg>
+      </button>
+      {% endfor %}
+    </div>
+    <p class="rv-word" id="star-word" aria-live="polite">&nbsp;</p>
+    <noscript><p class="alert alert-warning">This page needs JavaScript to collect your rating.</p></noscript>
+  </section>
+
+  <!-- Step: review on Google (4–5 stars) -->
+  <section class="rv-step" data-step="review" aria-labelledby="review-title" hidden>
+    <button type="button" class="rv-back" data-go="rate">{{ icon('arrow-left', 16) }}Change rating</button>
+    <div class="rv-picked" data-picked></div>
+    <h2 id="review-title" class="rv-title">Glad it went well!</h2>
+    {% if business.google_review_url %}
+    <p class="rv-lede">Would you share it on Google? Pick a sentence that matches your visit, change any words you like, then copy it to Google.</p>
+
+    <div class="rv-chips" role="group" aria-label="Filter suggestions" data-chips hidden></div>
+    <div class="rv-options" role="radiogroup" aria-label="Review suggestions" data-options></div>
+
+    <div class="rv-editor">
+      <label for="review-text" class="rv-label">Your review</label>
+      <textarea id="review-text" class="textarea rv-textarea" rows="5" maxlength="2000" placeholder="Choose a suggestion above or write in your own words." aria-describedby="review-help review-count"></textarea>
+      <div class="rv-editor-foot"><span id="review-help">Edit freely. Only post what's true for you.</span><span id="review-count" class="num">0 / 2000</span></div>
+      <label class="check rv-confirm"><input type="checkbox" id="confirm-true"><span>This describes my own experience.</span></label>
+      <p class="rv-error" role="alert" data-review-error hidden></p>
+      <button type="button" class="btn btn-primary btn-lg btn-block rv-cta" id="copy-post">{{ icon('copy') }}Copy &amp; post on Google</button>
+      <p class="rv-help">We copy your text and open Google. Paste it into the review box, choose your stars and tap <strong>Post</strong>. Google doesn't let other sites post for you.</p>
+      <a class="btn btn-ghost btn-block" href="{{ business.google_review_url }}" target="_blank" rel="noopener noreferrer" data-google-direct>Write my own on Google{{ icon('arrow-up-right', 16) }}</a>
+    </div>
+    {% else %}
+    <p class="rv-lede">{{ business.name }} hasn't connected its Google review page yet. You can still send the team a message.</p>
+    {% endif %}
+    <button type="button" class="rv-link" data-go="feedback">Send private feedback to the team instead</button>
+  </section>
+
+  <!-- Step: private feedback (1–3 stars) -->
+  <section class="rv-step" data-step="feedback" aria-labelledby="feedback-title" hidden>
+    <button type="button" class="rv-back" data-go="rate">{{ icon('arrow-left', 16) }}Change rating</button>
+    <div class="rv-picked" data-picked></div>
+    <h2 id="feedback-title" class="rv-title">Tell {{ business.name }} what happened</h2>
+    <p class="rv-lede">Your message goes privately to the owner so they can put it right. It isn't posted online.</p>
+    <form class="rv-form" id="feedback-form" novalidate>
+      <div class="field">
+        <label for="fb-message">Your feedback</label>
+        <textarea class="textarea" id="fb-message" name="message" rows="6" maxlength="3000" required aria-describedby="fb-message-hint" placeholder="What went wrong, and what would have made it better?"></textarea>
+        <p class="hint" id="fb-message-hint">Please don't include card numbers or passwords.</p>
+        <p class="field-error" id="fb-message-error" hidden></p>
+      </div>
+      <div class="field">
+        <label for="fb-name">Name <span class="optional">(optional)</span></label>
+        <input class="input" id="fb-name" name="name" maxlength="80" autocomplete="name">
+      </div>
+      <div class="field">
+        <label for="fb-email">Email <span class="optional">(optional, if you'd like a reply)</span></label>
+        <input class="input" id="fb-email" name="email" type="email" maxlength="254" autocomplete="email" inputmode="email">
+        <p class="field-error" id="fb-email-error" hidden></p>
+      </div>
+      <div class="rv-hp" aria-hidden="true"><label for="fb-website">Leave this empty</label><input id="fb-website" name="website" tabindex="-1" autocomplete="off"></div>
+      <div class="alert alert-error" role="alert" data-feedback-error hidden></div>
+      <button class="btn btn-primary btn-lg btn-block rv-cta" type="submit" id="fb-submit">{{ icon('send') }}Send feedback privately</button>
+    </form>
+    {% if business.google_review_url %}
+    <div class="rv-public">
+      <p>You're also welcome to post a public review on Google, whatever your rating.</p>
+      <a class="btn btn-secondary btn-block" href="{{ business.google_review_url }}" target="_blank" rel="noopener noreferrer">Write a Google review{{ icon('arrow-up-right', 16) }}</a>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- Step: copied → on Google -->
+  <section class="rv-step rv-done" data-step="copied" aria-labelledby="copied-title" hidden tabindex="-1">
+    <span class="rv-done-icon">{{ icon('clipboard-check', 28) }}</span>
+    <h2 id="copied-title" class="rv-title">Your review is copied</h2>
+    <ol class="rv-steps">
+      <li>In the Google window, tap the review box.</li>
+      <li>Press and hold, then choose <strong>Paste</strong>.</li>
+      <li>Select your stars and tap <strong>Post</strong>.</li>
+    </ol>
+    <a class="btn btn-primary btn-lg btn-block" href="{{ business.google_review_url }}" target="_blank" rel="noopener noreferrer">Open Google again{{ icon('arrow-up-right', 16) }}</a>
+    <details class="rv-copytext"><summary>Show my text</summary><p data-copied-text></p></details>
+    <button type="button" class="rv-link" data-go="rate">Start over</button>
+  </section>
+
+  <!-- Step: feedback sent -->
+  <section class="rv-step rv-done" data-step="thanks" aria-labelledby="thanks-title" hidden tabindex="-1">
+    <span class="rv-done-icon">{{ icon('check', 28) }}</span>
+    <h2 id="thanks-title" class="rv-title">Thanks, your feedback was sent</h2>
+    <p class="rv-lede">{{ business.name }} has received your message privately.<span data-reply-note hidden> If you left your email, they can reply to you directly.</span></p>
+    {% if business.google_review_url %}<a class="btn btn-secondary btn-block" href="{{ business.google_review_url }}" target="_blank" rel="noopener noreferrer">Also post on Google{{ icon('arrow-up-right', 16) }}</a>{% endif %}
+    <button type="button" class="rv-link" data-go="rate">Done</button>
+  </section>
+
+  <footer class="rv-foot">
+    <a href="/privacy">Privacy</a>{% if business.website %}<a href="{{ business.website }}" target="_blank" rel="noopener noreferrer">Visit website</a>{% endif %}
+    <span>ReviewScan never posts reviews for you.</span>
+  </footer>
+</main>
+<div class="toast-region" aria-live="polite" id="toasts"></div>
+</body>
+</html>

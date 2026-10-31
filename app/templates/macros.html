@@ -1,0 +1,77 @@
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ auth.csrf }}">{% endmacro %}
+
+{% macro stars(n, size=15, label=true) -%}
+<span class="stars" {% if label %}role="img" aria-label="{{ n }} out of 5 stars"{% else %}aria-hidden="true"{% endif %}>
+{%- for i in range(1, 6) -%}
+<svg class="icon {{ 'on' if i <= n else 'off' }}" width="{{ size }}" height="{{ size }}" aria-hidden="true" focusable="false"><use href="/static/icons.svg?v={{ app_version }}#star"></use></svg>
+{%- endfor -%}
+</span>
+{%- endmacro %}
+
+{% macro email_badge(fb) -%}
+{%- if fb.email_status == 'sent' -%}<span class="badge badge-success">Email sent</span>
+{%- elif fb.email_status == 'failed' -%}<span class="badge badge-danger" {% if fb.email_error %}title="{{ fb.email_error }}"{% endif %}>Email failed</span>
+{%- elif fb.email_status == 'sending' -%}<span class="badge badge-info">Sending</span>
+{%- else -%}<span class="badge badge-warning" {% if fb.email_error %}title="{{ fb.email_error }}"{% endif %}>Email pending</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro status_badge(active) -%}
+{%- if active %}<span class="badge badge-success">Active</span>{% else %}<span class="badge">Inactive</span>{% endif -%}
+{%- endmacro %}
+
+{% macro monogram(b, cls='') -%}
+<span class="monogram brand-{{ b.id }} {{ cls }}" aria-hidden="true">{% if b.logo_url %}<img src="{{ b.logo_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="{{ b.name[:1]|upper }}">{% else %}{{ b.name[:1]|upper }}{% endif %}</span>
+{%- endmacro %}
+
+{% macro brand_styles(items) -%}
+<style nonce="{{ nonce }}">{% for b in items %}{% if b %}.brand-{{ b.id }}{--brand:{{ b.accent|hex }}}{% endif %}{% endfor %}</style>
+{%- endmacro %}
+
+{% macro err(errors, name) -%}
+{%- if errors and errors.get(name) -%}<p class="field-error" id="{{ name }}-error">{{ icon('circle-alert') }}<span>{{ errors[name] }}</span></p>{%- endif -%}
+{%- endmacro %}
+
+{% macro invalid(errors, name) -%}
+{%- if errors and errors.get(name) %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif -%}
+{%- endmacro %}
+
+{% macro empty(icon_name, title, text, action_url=None, action_label=None, action_icon='plus') -%}
+<div class="empty">
+  <span class="bubble">{{ icon(icon_name, 22) }}</span>
+  <h3>{{ title }}</h3>
+  <p>{{ text }}</p>
+  {% if action_url %}<a class="btn btn-primary" href="{{ action_url }}">{{ icon(action_icon) }}{{ action_label }}</a>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro pager(page, request, noun='results') -%}
+{% if page.total %}
+<nav class="pager" aria-label="Pagination">
+  <span>Showing <span class="num">{{ page.first_index }}–{{ page.last_index }}</span> of <span class="num">{{ page.total }}</span> {{ noun }}</span>
+  {% if page.pages > 1 %}
+  <div class="row">
+    {% if page.has_prev %}<a class="btn btn-secondary btn-sm" href="{{ query_with(request, page=page.page - 1) }}">{{ icon('chevron-left') }}Previous</a>{% else %}<span class="btn btn-secondary btn-sm" aria-disabled="true">{{ icon('chevron-left') }}Previous</span>{% endif %}
+    <span class="num">Page {{ page.page }} of {{ page.pages }}</span>
+    {% if page.has_next %}<a class="btn btn-secondary btn-sm" href="{{ query_with(request, page=page.page + 1) }}">Next{{ icon('chevron-right') }}</a>{% else %}<span class="btn btn-secondary btn-sm" aria-disabled="true">Next{{ icon('chevron-right') }}</span>{% endif %}
+  </div>
+  {% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro copy_button(value, label='Copy link', cls='btn btn-secondary btn-sm') -%}
+<button type="button" class="{{ cls }}" data-copy="{{ value }}" data-copied="Link copied">{{ icon('copy') }}<span>{{ label }}</span></button>
+{%- endmacro %}
+
+{% macro fb_row(fb, show_business=false) -%}
+<li><a class="fb-row {% if not fb.read_at %}unread{% endif %}" href="/app/feedback/{{ fb.id }}">
+  <span class="lead">{% if not fb.read_at %}<span class="unread-dot" title="Unread"></span>{% else %}<span class="read-dot"></span>{% endif %}</span>
+  <span class="body">
+    {% if show_business %}<span class="title-row fb-biz"><span class="monogram sm brand-{{ fb.business.id }}" aria-hidden="true">{{ fb.business.name[:1]|upper }}</span><strong>{{ fb.business.name }}</strong></span>{% endif %}
+    <span class="msg">{% if not fb.read_at %}<span class="sr-only">Unread. </span>{% endif %}{{ fb.message }}</span>
+    <span class="who">{{ icon('user-round', 14) }}{{ fb.name or 'Anonymous' }}{% if fb.email %}<span>{{ fb.email }}</span>{% endif %}</span>
+  </span>
+  <span class="side">{{ stars(fb.rating, 14) }}<time datetime="{{ fb.created_at.isoformat() }}Z" title="{{ fb.created_at|dt }} UTC">{{ fb.created_at|ago }}</time>{{ email_badge(fb) }}</span>
+</a></li>
+{%- endmacro %}

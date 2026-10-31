@@ -1,0 +1,30 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import fb_row, empty, pager, brand_styles with context %}
+{% block title %}Private feedback{% endblock %}
+{% block crumbs %}<span aria-current="page">Private feedback</span>{% endblock %}
+{% block head %}{{ brand_styles(page.items|map(attribute='business')|list) }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Private feedback</h1><p>Every private message across all businesses, newest first. Owners only ever see their own business.</p></div>
+</div>
+<section class="card">
+  <form class="toolbar" method="get" data-autosubmit>
+    <label class="sr-only" for="f-business">Business</label>
+    <select class="select" id="f-business" name="business"><option value="0">All businesses</option>{% for id, name in businesses %}<option value="{{ id }}" {% if f_business == id %}selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+    <label class="sr-only" for="f-rating">Rating</label>
+    <select class="select" id="f-rating" name="rating"><option value="0">Any rating</option>{% for r in range(5, 0, -1) %}<option value="{{ r }}" {% if f_rating == r %}selected{% endif %}>{{ r }} star{{ '' if r == 1 else 's' }}</option>{% endfor %}</select>
+    <label class="sr-only" for="f-status">Email status</label>
+    <select class="select" id="f-status" name="status"><option value="">Any email status</option>{% for k, l in [('sent','Sent'),('pending','Pending'),('failed','Failed')] %}<option value="{{ k }}" {% if f_status == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <noscript><button class="btn btn-secondary btn-sm">Apply</button></noscript>
+    {% if f_business or f_rating or f_status %}<a class="btn btn-ghost btn-sm" href="/admin/feedback">{{ icon('x') }}Clear filters</a>{% endif %}
+  </form>
+  {% if page.items %}
+    <ul class="list">{% for fb in page.items %}{{ fb_row(fb, true) }}{% endfor %}</ul>
+    {{ pager(page, request, 'messages') }}
+  {% elif f_business or f_rating or f_status %}
+    {{ empty('list-filter', 'Nothing matches these filters', 'Try a different rating or email status.', '/admin/feedback', 'Clear filters', 'x') }}
+  {% else %}
+    {{ empty('inbox', 'No private feedback yet', 'Customers who rate 1 to 3 stars, or who prefer to write privately, appear here.') }}
+  {% endif %}
+</section>
+{% endblock %}

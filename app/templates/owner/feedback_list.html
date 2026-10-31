@@ -1,0 +1,32 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import fb_row, empty, pager with context %}
+{% block title %}Feedback · {{ business.name }}{% endblock %}
+{% block crumbs %}{% if auth.is_admin %}<a href="/admin/businesses">Businesses</a>{{ icon('chevron-right') }}<a href="/admin/businesses/{{ business.id }}" class="truncate">{{ business.name }}</a>{% else %}<a href="/app" class="truncate">{{ business.name }}</a>{% endif %}{{ icon('chevron-right') }}<span aria-current="page">Feedback</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Private feedback</h1><p>Messages {{ business.name }} customers sent privately. They're saved here even when an email alert can't be delivered.</p></div>
+</div>
+<section class="card">
+  <div class="toolbar">
+    <div class="segmented" role="group" aria-label="Show">
+      <a href="{{ query_with(request, view=None, page=None) }}" {% if not f_view %}aria-current="true"{% endif %}>All <span class="num">{{ counts.total }}</span></a>
+      <a href="{{ query_with(request, view='unread', page=None) }}" {% if f_view == 'unread' %}aria-current="true"{% endif %}>Unread <span class="num">{{ counts.unread }}</span></a>
+      <a href="{{ query_with(request, view='failed', page=None) }}" {% if f_view == 'failed' %}aria-current="true"{% endif %}>Email failed <span class="num">{{ counts.failed }}</span></a>
+    </div>
+    <form method="get" data-autosubmit class="row">
+      {% if f_view %}<input type="hidden" name="view" value="{{ f_view }}">{% endif %}
+      <label class="sr-only" for="f-rating">Rating</label>
+      <select class="select" id="f-rating" name="rating"><option value="0">Any rating</option>{% for r in range(5, 0, -1) %}<option value="{{ r }}" {% if f_rating == r %}selected{% endif %}>{{ r }} star{{ '' if r == 1 else 's' }}</option>{% endfor %}</select>
+      <noscript><button class="btn btn-secondary btn-sm">Apply</button></noscript>
+    </form>
+  </div>
+  {% if page.items %}
+    <ul class="list">{% for fb in page.items %}{{ fb_row(fb) }}{% endfor %}</ul>
+    {{ pager(page, request, 'messages') }}
+  {% elif f_view or f_rating %}
+    {{ empty('list-filter', 'Nothing here', 'No messages match this view.', request.url.path, 'Show all', 'x') }}
+  {% else %}
+    {{ empty('inbox', 'No private feedback yet', 'When a customer chooses to write privately, the message appears here.') }}
+  {% endif %}
+</section>
+{% endblock %}

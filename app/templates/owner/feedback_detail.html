@@ -1,0 +1,61 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import csrf, stars, email_badge with context %}
+{% block title %}Feedback #{{ fb.id }}{% endblock %}
+{% block crumbs %}{% if auth.is_admin %}<a href="/admin/feedback">Private feedback</a>{% else %}<a href="/app/businesses/{{ business.id }}/feedback">Feedback</a>{% endif %}{{ icon('chevron-right') }}<span aria-current="page">Message from {{ fb.name or 'a customer' }}</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="title-row">{{ stars(fb.rating, 20) }}<span class="muted num">{{ fb.rating }} out of 5</span></div>
+    <h1 class="mt-2">Message from {{ fb.name or 'an anonymous customer' }}</h1>
+    <p>Sent to {{ business.name }} on {{ fb.created_at|dt('%d %b %Y at %H:%M') }} UTC</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-secondary" href="/app/businesses/{{ business.id }}/feedback">{{ icon('arrow-left') }}Back to inbox</a>
+    {% if fb.email %}<a class="btn btn-primary" href="mailto:{{ fb.email }}?subject={{ ('Re: your feedback for ' ~ business.name)|urlencode }}">{{ icon('mail') }}Reply by email</a>{% endif %}
+  </div>
+</div>
+
+<div class="grid-main">
+  <section class="card">
+    <div class="card-body"><p class="message-body">{{ fb.message }}</p></div>
+    <div class="card-foot"><p class="hint">This message was sent privately. It isn't on Google, and the customer chose whether to leave contact details.</p></div>
+  </section>
+  <aside class="stack-lg">
+    <section class="card">
+      <div class="card-head"><h2>Customer</h2></div>
+      <div class="card-body">
+        <dl class="dl dl-tight">
+          <dt>Name</dt><dd>{{ fb.name or 'Not provided' }}</dd>
+          <dt>Email</dt><dd>{% if fb.email %}<a href="mailto:{{ fb.email }}">{{ fb.email }}</a>{% else %}Not provided{% endif %}</dd>
+        </dl>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Email alert</h2>{{ email_badge(fb) }}</div>
+      <div class="card-body stack">
+        <ul class="timeline">
+          <li>{{ icon('inbox') }}<span>Saved {{ fb.created_at|dt }} UTC</span></li>
+          {% if fb.email_last_attempt_at %}<li>{{ icon('send') }}<span>Last attempt {{ fb.email_last_attempt_at|dt }} UTC ({{ fb.email_attempts }} attempt{{ '' if fb.email_attempts == 1 else 's' }})</span></li>{% endif %}
+          {% if fb.email_sent_at %}<li>{{ icon('mail-check') }}<span>Accepted by mail server {{ fb.email_sent_at|dt }} UTC</span></li>{% endif %}
+          {% if fb.email_error %}<li>{{ icon('circle-alert') }}<span>{{ fb.email_error }}</span></li>{% endif %}
+        </ul>
+        {% if fb.email_status in ('pending', 'failed') %}
+        <form method="post" action="/app/feedback/{{ fb.id }}/retry" data-busy-on-submit>{{ csrf() }}
+          <button class="btn btn-secondary btn-sm" type="submit">{{ icon('refresh-cw') }}Retry email now</button>
+        </form>
+        {% if fb.email_error_permanent %}<p class="hint">This error won't fix itself. Check the server's email settings or the owner address, then retry.</p>{% endif %}
+        {% endif %}
+      </div>
+    </section>
+    {% if auth.is_admin %}
+    <section class="card">
+      <div class="card-body">
+        <form method="post" action="/admin/feedback/{{ fb.id }}/delete" data-confirm="Delete this feedback permanently? This can't be undone." data-confirm-label="Delete">{{ csrf() }}
+          <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash-2') }}Delete feedback</button>
+        </form>
+      </div>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

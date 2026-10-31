@@ -1,0 +1,29 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import empty, pager with context %}
+{% block title %}Activity log{% endblock %}
+{% block crumbs %}<span aria-current="page">Activity log</span>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Activity log</h1><p>Administrative changes, newest first. Passwords and customer messages are never recorded here.</p></div></div>
+<section class="card">
+  {% if page.items %}
+  <div class="table-wrap">
+    <table class="table stack-mobile">
+      <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Details</th></tr></thead>
+      <tbody>
+        {% for a in page.items %}
+        <tr>
+          <td class="primary-cell"><time datetime="{{ a.created_at.isoformat() }}Z">{{ a.created_at|dt }} UTC</time></td>
+          <td data-label="Who"><span class="truncate">{{ a.actor_email }}</span></td>
+          <td data-label="Action"><span class="badge plain badge-info">{{ a.action.replace('.', ' ').replace('_', ' ')|capitalize }}</span></td>
+          <td data-label="Details"><span class="muted">{{ a.detail or '—' }}</span>{% if a.target_type == 'business' and a.target_id and a.action != 'business.deleted' %} <a href="/admin/businesses/{{ a.target_id }}">Open</a>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager(page, request, 'entries') }}
+  {% else %}
+    {{ empty('scroll-text', 'No activity yet', 'Changes to businesses, owners and suggestions are recorded here.') }}
+  {% endif %}
+</section>
+{% endblock %}

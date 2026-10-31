@@ -1,0 +1,130 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import csrf, err, invalid with context %}
+{% block title %}{{ 'Edit ' ~ business.name if business else 'Add business' }}{% endblock %}
+{% block crumbs %}<a href="/admin/businesses">Businesses</a>{{ icon('chevron-right') }}{% if business %}<a href="/admin/businesses/{{ business.id }}" class="truncate">{{ business.name }}</a>{{ icon('chevron-right') }}<span aria-current="page">Edit</span>{% else %}<span aria-current="page">Add business</span>{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ 'Edit business' if business else 'Add a business' }}</h1>
+  <p>{% if business %}Changes apply to the live review page immediately. The QR code stays the same.{% else %}Only the name and slug are required. You can add the rest now or later.{% endif %}</p></div>
+</div>
+
+{% if errors %}<div class="alert alert-error" role="alert">{{ icon('circle-alert') }}<span><strong>Some details need attention.</strong> Fix the highlighted fields below.</span></div>{% endif %}
+
+<div class="grid-main">
+<form class="card" method="post" action="{{ '/admin/businesses/' ~ business.id ~ '/edit' if business else '/admin/businesses/new' }}" novalidate data-dirty-guard data-busy-on-submit id="business-form">
+  {{ csrf() }}
+  <div class="card-body">
+    <section class="form-section">
+      <div class="intro"><h2>Basics</h2><p>How the business appears to customers.</p></div>
+      <div class="form-grid">
+        <div class="field full">
+          <label for="name">Business name</label>
+          <input class="input" id="name" name="name" required maxlength="120" value="{{ values.name or '' }}" autocomplete="off" placeholder="MakeIt Digital Media" {{ invalid(errors, 'name') }} data-preview="name">
+          {{ err(errors, 'name') }}
+        </div>
+        <div class="field full">
+          <label for="slug">Review page address</label>
+          <div class="input-group"><span class="addon">/r/</span>
+            <input class="input" id="slug" name="slug" required maxlength="80" pattern="[a-z0-9]+(-[a-z0-9]+)*" value="{{ values.slug or '' }}" autocomplete="off" spellcheck="false" placeholder="makeit-digital-media" {% if business %}readonly aria-describedby="slug-hint"{% else %}data-slug-input aria-describedby="slug-hint slug-status"{% endif %} {{ invalid(errors, 'slug') }}></div>
+          {% if business %}<p class="hint" id="slug-hint">The address is permanent because it is printed in the QR code.</p>
+          {% else %}<p class="hint" id="slug-hint">Suggested from the name. Lowercase letters, numbers and hyphens. It can't be changed after printing.</p>
+          <p class="slug-status" id="slug-status" aria-live="polite"></p>{% endif %}
+          {{ err(errors, 'slug') }}
+        </div>
+        <div class="field">
+          <label for="industry">Industry</label>
+          <select class="select" id="industry" name="industry" {{ invalid(errors, 'industry') }}>
+            {% for key, label in INDUSTRIES.items() %}<option value="{{ key }}" {% if values.industry == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <p class="hint">{% if business %}Used for new suggestion sets.{% else %}Picks a starting set of review suggestions.{% endif %}</p>
+          {{ err(errors, 'industry') }}
+        </div>
+        <div class="field">
+          <label for="location">Location <span class="optional">(optional)</span></label>
+          <input class="input" id="location" name="location" maxlength="120" value="{{ values.location or '' }}" placeholder="Pune, Maharashtra" data-preview="location">
+        </div>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <div class="intro"><h2>Google and website</h2><p>Where happy customers are sent to post their review.</p></div>
+      <div class="form-grid">
+        <div class="field full">
+          <label for="google_review_url">Google review link</label>
+          <input class="input" id="google_review_url" name="google_review_url" type="url" inputmode="url" maxlength="900" value="{{ values.google_review_url or '' }}" placeholder="https://g.page/r/…/review" spellcheck="false" aria-describedby="g-hint" {{ invalid(errors, 'google_review_url') }}>
+          <p class="hint" id="g-hint">In Google Business Profile, choose <strong>Ask for reviews</strong> and copy the link. Without it, customers can only send private feedback.</p>
+          {{ err(errors, 'google_review_url') }}
+        </div>
+        <div class="field full">
+          <label for="website">Website <span class="optional">(optional)</span></label>
+          <input class="input" id="website" name="website" type="url" inputmode="url" maxlength="500" value="{{ values.website or '' }}" placeholder="https://example.com" spellcheck="false" {{ invalid(errors, 'website') }}>
+          {{ err(errors, 'website') }}
+        </div>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <div class="intro"><h2>Notifications</h2><p>Who gets an email when a customer sends private feedback.</p></div>
+      <div class="field">
+        <label for="owner_email">Owner notification email</label>
+        <input class="input" id="owner_email" name="owner_email" type="email" maxlength="254" value="{{ values.owner_email or '' }}" placeholder="owner@example.com" autocomplete="off" {{ invalid(errors, 'owner_email') }}>
+        <p class="hint">Feedback is always saved in ReviewScan, even if this is empty or email fails.</p>
+        {{ err(errors, 'owner_email') }}
+      </div>
+    </section>
+
+    <section class="form-section">
+      <div class="intro"><h2>Branding</h2><p>Shown on the review page and printed card.</p></div>
+      <div class="form-grid">
+        <div class="field full">
+          <label for="logo_url">Logo image URL <span class="optional">(optional)</span></label>
+          <input class="input" id="logo_url" name="logo_url" type="url" inputmode="url" maxlength="500" value="{{ values.logo_url or '' }}" placeholder="https://example.com/logo.png" spellcheck="false" data-preview="logo" {{ invalid(errors, 'logo_url') }}>
+          <p class="hint">A square image hosted over https works best. Leave empty to show the first letter of the name.</p>
+          <p class="field-error" id="logo-load-error" hidden>{{ icon('circle-alert') }}<span>This image couldn't be loaded. Check the address.</span></p>
+          {{ err(errors, 'logo_url') }}
+        </div>
+        <div class="field">
+          <label for="accent">Accent colour</label>
+          <div class="color-field">
+            <input type="color" id="accent-picker" value="{{ values.accent|hex }}" aria-label="Pick accent colour">
+            <input class="input" id="accent" name="accent" maxlength="7" value="{{ values.accent|hex }}" pattern="#[0-9a-fA-F]{6}" spellcheck="false" data-preview="accent" {{ invalid(errors, 'accent') }}>
+          </div>
+          {{ err(errors, 'accent') }}
+        </div>
+        <div class="field full">
+          <label for="welcome_message">Welcome message <span class="optional">(optional)</span></label>
+          <input class="input" id="welcome_message" name="welcome_message" maxlength="200" value="{{ values.welcome_message or '' }}" placeholder="Thanks for visiting! How did we do today?" data-preview="welcome">
+          <p class="hint">Replaces the default question at the top of the review page.</p>
+          {{ err(errors, 'welcome_message') }}
+        </div>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <div class="intro"><h2>Status</h2><p>Inactive pages stop accepting reviews and feedback.</p></div>
+      <label class="switch"><input type="checkbox" name="active" {% if values.active %}checked{% endif %}><span class="track"></span><span>Review page is active</span></label>
+    </section>
+
+    <div class="form-actions">
+      <span class="dirty-note" data-dirty-note hidden>{{ icon('circle-alert', 15) }}Unsaved changes</span>
+      <a class="btn btn-secondary" href="{{ '/admin/businesses/' ~ business.id if business else '/admin/businesses' }}">Cancel</a>
+      <button class="btn btn-primary" type="submit">{{ 'Save changes' if business else 'Create business' }}</button>
+    </div>
+  </div>
+</form>
+
+<aside class="stack" aria-label="Preview">
+  <div class="preview-card" id="preview">
+    <div class="preview-band"></div>
+    <div class="preview-body">
+      <span class="monogram" id="preview-mono">{{ (values.name or 'B')[:1]|upper }}</span>
+      <strong id="preview-name">{{ values.name or 'Business name' }}</strong>
+      <span class="muted" id="preview-location">{{ values.location or '' }}</span>
+      <span id="preview-welcome">{{ values.welcome_message or 'How was your visit?' }}</span>
+      <span class="preview-stars" aria-hidden="true">{% for i in range(5) %}{{ icon('star', 22) }}{% endfor %}</span>
+    </div>
+  </div>
+  <p class="hint">Live preview of the top of the customer page.</p>
+</aside>
+</div>
+{% endblock %}

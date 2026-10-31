@@ -1,0 +1,14 @@
+{% extends "layouts/plain.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block body %}
+<main class="error-page" id="main">
+  <div class="error-card">
+    <span class="code">Error {{ code }}</span>
+    <h1>{{ title }}</h1>
+    <p>{{ message }}</p>
+    <div class="row center">
+      {% if auth %}<a class="btn btn-primary" href="/dashboard">{{ icon('layout-dashboard') }}Go to dashboard</a>{% else %}<a class="btn btn-secondary" href="/login">Sign in</a>{% endif %}
+    </div>
+  </div>
+</main>
+{% endblock %}

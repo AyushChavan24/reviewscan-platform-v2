@@ -1,0 +1,60 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import csrf with context %}
+{% block title %}Suggestions · {{ business.name }}{% endblock %}
+{% block crumbs %}<a href="/admin/businesses">Businesses</a>{{ icon('chevron-right') }}<a href="/admin/businesses/{{ business.id }}" class="truncate">{{ business.name }}</a>{{ icon('chevron-right') }}<span aria-current="page">Suggestions</span>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Review suggestions</h1>
+  <p>Customers who rate 4 or 5 stars can pick one of these, edit it and paste it on Google. Write plain, specific statements a customer would only choose if true. Don't use placeholders.</p></div>
+  <div class="actions">
+    <form method="post" action="/admin/businesses/{{ business.id }}/suggestions/reset" data-confirm="Replace all suggestions with the {{ INDUSTRIES.get(business.industry, 'General') }} defaults? Your edits will be lost." data-confirm-label="Reset">{{ csrf() }}<button class="btn btn-secondary" type="submit">{{ icon('rotate-ccw') }}Reset to defaults</button></form>
+    <a class="btn btn-secondary" href="/r/{{ business.slug }}" target="_blank" rel="noopener">{{ icon('eye') }}Preview page</a>
+  </div>
+</div>
+
+{% if error %}<div class="alert alert-error" role="alert">{{ icon('circle-alert') }}<span>{{ error }}</span></div>{% endif %}
+
+<form method="post" novalidate data-dirty-guard data-busy-on-submit class="card" id="sugg-form">
+  {{ csrf() }}
+  <div class="card-body stack">
+    <ol class="sugg-list" id="sugg-list">
+      {% for r in rows %}
+      <li class="sugg-item" data-sugg>
+        <div class="handle">
+          <span class="sugg-num" data-num>{{ loop.index }}</span>
+          <button type="button" class="btn btn-ghost btn-icon btn-sm" data-move="-1" title="Move up">{{ icon('chevron-left', 16, 'rot90') }}<span class="sr-only">Move up</span></button>
+          <button type="button" class="btn btn-ghost btn-icon btn-sm" data-move="1" title="Move down">{{ icon('chevron-right', 16, 'rot90') }}<span class="sr-only">Move down</span></button>
+        </div>
+        <div class="fields">
+          <label class="field"><span class="label">Title</span><input class="input" name="title" maxlength="80" value="{{ r.title }}" required></label>
+          <label class="field"><span class="label">Category</span><input class="input" name="category" maxlength="40" value="{{ r.category }}" placeholder="General"></label>
+          <label class="field full"><span class="label">Suggested text</span><textarea class="textarea" name="text" maxlength="500" required>{{ r.text }}</textarea></label>
+        </div>
+        <div><button type="button" class="btn btn-ghost btn-icon btn-sm" data-remove title="Remove">{{ icon('trash-2') }}<span class="sr-only">Remove suggestion</span></button></div>
+      </li>
+      {% endfor %}
+    </ol>
+    <template id="sugg-template">
+      <li class="sugg-item" data-sugg>
+        <div class="handle">
+          <span class="sugg-num" data-num></span>
+          <button type="button" class="btn btn-ghost btn-icon btn-sm" data-move="-1" title="Move up">{{ icon('chevron-left', 16, 'rot90') }}<span class="sr-only">Move up</span></button>
+          <button type="button" class="btn btn-ghost btn-icon btn-sm" data-move="1" title="Move down">{{ icon('chevron-right', 16, 'rot90') }}<span class="sr-only">Move down</span></button>
+        </div>
+        <div class="fields">
+          <label class="field"><span class="label">Title</span><input class="input" name="title" maxlength="80" required></label>
+          <label class="field"><span class="label">Category</span><input class="input" name="category" maxlength="40" placeholder="General" value="General"></label>
+          <label class="field full"><span class="label">Suggested text</span><textarea class="textarea" name="text" maxlength="500" required></textarea></label>
+        </div>
+        <div><button type="button" class="btn btn-ghost btn-icon btn-sm" data-remove title="Remove">{{ icon('trash-2') }}<span class="sr-only">Remove suggestion</span></button></div>
+      </li>
+    </template>
+    <div><button type="button" class="btn btn-secondary" data-add-sugg>{{ icon('plus') }}Add suggestion</button> <span class="hint" data-sugg-count></span></div>
+    <div class="form-actions">
+      <span class="dirty-note" data-dirty-note hidden>{{ icon('circle-alert', 15) }}Unsaved changes</span>
+      <a class="btn btn-secondary" href="/admin/businesses/{{ business.id }}">Cancel</a>
+      <button class="btn btn-primary" type="submit">Save suggestions</button>
+    </div>
+  </div>
+</form>
+{% endblock %}

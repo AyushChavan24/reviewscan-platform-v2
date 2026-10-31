@@ -1,0 +1,101 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import stars, email_badge, status_badge, monogram, brand_styles, empty with context %}
+{% block title %}Dashboard{% endblock %}
+{% block crumbs %}<span aria-current="page">Dashboard</span>{% endblock %}
+{% block head %}{{ brand_styles(recent_businesses + recent_feedback|map(attribute='business')|list) }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Good to see you{% if auth.user.name and auth.user.name != 'Administrator' %}, {{ auth.user.name.split()[0] }}{% endif %}</h1>
+    <p>Everything across your businesses: review pages, QR codes and the private feedback customers send.</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-secondary" href="/admin/qr">{{ icon('qr-code') }}QR codes</a>
+    <a class="btn btn-primary" href="/admin/businesses/new">{{ icon('plus') }}Add business</a>
+  </div>
+</div>
+
+<section class="card" aria-label="Platform metrics">
+  <div class="metrics">
+    <a class="metric" href="/admin/businesses">
+      <span class="label">{{ icon('building-2') }}Businesses</span>
+      <span class="value">{{ metrics.businesses }}</span>
+      <span class="sub">On the platform</span>
+    </a>
+    <a class="metric" href="/admin/businesses?status=active">
+      <span class="label">{{ icon('circle-check') }}Active</span>
+      <span class="value">{{ metrics.active }}</span>
+      <span class="sub">Review pages live</span>
+    </a>
+    <a class="metric" href="/admin/businesses?status=inactive">
+      <span class="label">{{ icon('ban') }}Inactive</span>
+      <span class="value">{{ metrics.inactive }}</span>
+      <span class="sub">Pages switched off</span>
+    </a>
+    <a class="metric" href="/admin/feedback">
+      <span class="label">{{ icon('message-square-text') }}Private feedback</span>
+      <span class="value">{{ metrics.feedback }}</span>
+      <span class="sub">All time</span>
+    </a>
+    <a class="metric {% if metrics.pending %}is-warn{% endif %}" href="/admin/feedback?status=pending">
+      <span class="label">{{ icon('clock') }}Emails pending</span>
+      <span class="value">{{ metrics.pending }}</span>
+      <span class="sub">Waiting to be sent</span>
+    </a>
+    <a class="metric {% if metrics.failed %}is-bad{% endif %}" href="/admin/feedback?status=failed">
+      <span class="label">{{ icon('mail-x') }}Emails failed</span>
+      <span class="value">{{ metrics.failed }}</span>
+      <span class="sub">Need a retry</span>
+    </a>
+  </div>
+</section>
+
+{% if not settings.smtp_configured %}
+<div class="alert alert-warning">{{ icon('triangle-alert') }}<span><strong>Email notifications are off.</strong> SMTP settings are missing, so new feedback is saved but owners aren't emailed. Add the SMTP variables to the server environment to turn them on.</span></div>
+{% endif %}
+{% if settings.public_origin_is_local %}
+<div class="alert alert-info">{{ icon('info') }}<span>QR codes currently point to <strong>{{ settings.public_base_url }}</strong>. Set <code>PUBLIC_BASE_URL</code> to your public https address before printing cards.</span></div>
+{% endif %}
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><div><h2>Recent private feedback</h2><p>The latest messages from customers</p></div><a class="btn btn-ghost btn-sm" href="/admin/feedback">View all</a></div>
+    {% if recent_feedback %}
+    <ul class="list">
+      {% for fb in recent_feedback %}
+      <li><a class="list-item" href="/app/feedback/{{ fb.id }}">
+        {{ monogram(fb.business) }}
+        <span class="body">
+          <span class="between"><span class="title truncate">{{ fb.business.name }}</span><span class="meta">{{ fb.created_at|ago }}</span></span>
+          <span class="row">{{ stars(fb.rating, 13) }} {{ email_badge(fb) }}</span>
+          <span class="excerpt">{{ fb.message }}</span>
+        </span>
+      </a></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+      {{ empty('inbox', 'No private feedback yet', 'When a customer sends feedback from a review page, it appears here and the owner is emailed.') }}
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div><h2>Recently added businesses</h2><p>Newest review pages</p></div><a class="btn btn-ghost btn-sm" href="/admin/businesses">View all</a></div>
+    {% if recent_businesses %}
+    <ul class="list">
+      {% for b in recent_businesses %}
+      <li class="list-item">
+        {{ monogram(b) }}
+        <span class="body">
+          <a class="title" href="/admin/businesses/{{ b.id }}">{{ b.name }}</a>
+          <span class="excerpt">/r/{{ b.slug }}</span>
+        </span>
+        <span class="row">{{ status_badge(b.active) }}<a class="btn btn-ghost btn-icon btn-sm" href="/app/businesses/{{ b.id }}/qr" title="QR code for {{ b.name }}">{{ icon('qr-code') }}<span class="sr-only">QR code for {{ b.name }}</span></a></span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+      {{ empty('building-2', 'Add your first business', 'Create a review page, connect its Google review link and print the QR card.', '/admin/businesses/new', 'Add business') }}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

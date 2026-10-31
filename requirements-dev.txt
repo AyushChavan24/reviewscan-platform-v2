@@ -1,0 +1,6 @@
+-r requirements.txt
+pytest==9.2.0
+httpx==0.28.1
+numpy==2.4.6
+opencv-python-headless==4.14.0.94
+playwright==1.64.1

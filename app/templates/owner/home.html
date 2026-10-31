@@ -1,0 +1,51 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import fb_row, empty, monogram, brand_styles, status_badge, copy_button with context %}
+{% block title %}Overview{% endblock %}
+{% block crumbs %}<span aria-current="page">Overview</span>{% endblock %}
+{% block head %}{{ brand_styles(businesses) }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{% if businesses|length == 1 %}{{ businesses[0].name }}{% else %}Your businesses{% endif %}</h1>
+  <p>Private feedback from customers who scanned your QR code. These messages are never posted publicly.</p></div>
+</div>
+
+{% if not businesses %}
+<section class="card">{{ empty('building-2', 'No business linked yet', 'Your account is not connected to a business. Ask your ReviewScan administrator to grant access.') }}</section>
+{% else %}
+<section class="card" aria-label="Feedback summary">
+  <div class="metrics metrics-4">
+    <div class="metric"><span class="label">{{ icon('message-square-text') }}Private feedback</span><span class="value">{{ stats.total }}</span><span class="sub">All time</span></div>
+    <div class="metric {% if stats.unread %}is-info{% endif %}"><span class="label">{{ icon('inbox') }}Unread</span><span class="value">{{ stats.unread }}</span><span class="sub">Not opened yet</span></div>
+    <div class="metric"><span class="label">{{ icon('clock') }}This month</span><span class="value">{{ stats.this_month }}</span><span class="sub">Since the 1st</span></div>
+    <div class="metric"><span class="label">{{ icon('star') }}Average private rating</span><span class="value">{{ stats.avg if stats.avg is not none else '—' }}</span><span class="sub">Private feedback only, not Google</span></div>
+  </div>
+</section>
+
+<div class="grid-main">
+  <section class="card">
+    <div class="card-head"><div><h2>Latest feedback</h2><p>Open a message to read it in full</p></div>
+      {% if businesses|length == 1 %}<a class="btn btn-ghost btn-sm" href="/app/businesses/{{ businesses[0].id }}/feedback">View all</a>{% endif %}</div>
+    {% if recent %}
+      <ul class="list">{% for fb in recent %}{{ fb_row(fb) }}{% endfor %}</ul>
+    {% else %}
+      {{ empty('inbox', 'No private feedback yet', 'When a customer chooses to write to you privately, the message appears here and you get an email.') }}
+    {% endif %}
+  </section>
+  <aside class="stack-lg">
+    {% for b in businesses %}
+    <section class="card">
+      <div class="card-body stack">
+        <div class="title-row">{{ monogram(b) }}<div class="truncate"><strong>{{ b.name }}</strong><br><span class="hint">/r/{{ b.slug }}</span></div></div>
+        <div class="row">{{ status_badge(b.active) }}<span class="hint num">{{ counts[b.id].total }} messages</span></div>
+        <div class="row">
+          <a class="btn btn-secondary btn-sm" href="/app/businesses/{{ b.id }}/feedback">{{ icon('inbox') }}Feedback</a>
+          <a class="btn btn-secondary btn-sm" href="/app/businesses/{{ b.id }}/qr">{{ icon('qr-code') }}QR code</a>
+          <a class="btn btn-ghost btn-sm" href="/r/{{ b.slug }}" target="_blank" rel="noopener">{{ icon('external-link') }}Review page</a>
+        </div>
+      </div>
+    </section>
+    {% endfor %}
+  </aside>
+</div>
+{% endif %}
+{% endblock %}

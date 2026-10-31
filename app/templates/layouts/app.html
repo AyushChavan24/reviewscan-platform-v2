@@ -1,0 +1,74 @@
+{% from "macros.html" import csrf with context %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#F8FAFC">
+  <title>{% block title %}ReviewScan{% endblock %} · ReviewScan</title>
+  <link rel="preload" href="/static/fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/base.css?v={{ app_version }}">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ app_version }}">
+  {% block head %}{% endblock %}
+  <script src="/static/js/app.js?v={{ app_version }}" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="shell" id="shell">
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <a class="brand" href="/dashboard">
+      <span class="brand-mark">{{ icon('star', 18, 'filled') }}</span>
+      <span><span class="brand-name">ReviewScan</span><span class="brand-tag">{{ 'Administrator' if auth.is_admin else 'Business owner' }}</span></span>
+    </a>
+    <nav class="nav">
+      {% if auth.is_admin %}
+        <a href="/admin" {% if nav == 'dashboard' %}aria-current="page"{% endif %}>{{ icon('layout-dashboard') }}Dashboard</a>
+        <a href="/admin/businesses" {% if nav == 'businesses' %}aria-current="page"{% endif %}>{{ icon('building-2') }}Businesses</a>
+        <a href="/admin/feedback" {% if nav == 'feedback' %}aria-current="page"{% endif %}>{{ icon('message-square-text') }}Private feedback</a>
+        <a href="/admin/qr" {% if nav == 'qr' %}aria-current="page"{% endif %}>{{ icon('qr-code') }}QR codes</a>
+        <a href="/admin/audit" {% if nav == 'audit' %}aria-current="page"{% endif %}>{{ icon('scroll-text') }}Activity log</a>
+      {% else %}
+        <a href="/app" {% if nav == 'overview' %}aria-current="page"{% endif %}>{{ icon('layout-dashboard') }}Overview</a>
+        {% for m in auth.user.memberships %}
+          <span class="nav-label truncate">{{ m.business.name }}</span>
+          <a href="/app/businesses/{{ m.business_id }}/feedback" {% if nav == 'feedback' and business and business.id == m.business_id %}aria-current="page"{% endif %}>{{ icon('message-square-text') }}Feedback</a>
+          <a href="/app/businesses/{{ m.business_id }}/qr" {% if nav == 'qr' and business and business.id == m.business_id %}aria-current="page"{% endif %}>{{ icon('qr-code') }}QR code</a>
+        {% endfor %}
+      {% endif %}
+    </nav>
+    <div class="sidebar-foot">
+      <a class="user-chip" href="/account" {% if nav == 'account' %}aria-current="page"{% endif %}>
+        <span class="avatar">{{ (auth.user.name or auth.user.email)[:1]|upper }}</span>
+        <span class="meta"><strong class="truncate">{{ auth.user.name or 'Account settings' }}</strong><span class="truncate">{{ auth.user.email }}</span></span>
+      </a>
+      <form action="/logout" method="post">{{ csrf() }}<button class="btn btn-ghost btn-sm signout" type="submit">{{ icon('log-out') }}Sign out</button></form>
+    </div>
+  </aside>
+  <div class="scrim" data-nav-close></div>
+  <div class="main">
+    <header class="topbar">
+      <button class="btn btn-ghost btn-icon menu-btn" type="button" aria-controls="sidebar" aria-expanded="false" data-nav-toggle>{{ icon('menu', 20) }}<span class="sr-only">Open navigation</span></button>
+      <nav class="crumbs" aria-label="Breadcrumb">{% block crumbs %}{% endblock %}</nav>
+      {% if auth.is_admin %}
+      <form class="topbar-search" action="/admin/businesses" method="get" role="search">
+        {{ icon('search') }}<label class="sr-only" for="global-search">Search businesses</label>
+        <input class="input" id="global-search" type="search" name="q" placeholder="Search businesses" autocomplete="off">
+      </form>
+      {% endif %}
+    </header>
+    <main class="content" id="main" tabindex="-1">
+      {% if notice %}<div class="alert alert-success" role="status" data-autodismiss>{{ icon('circle-check') }}<span>{{ notice }}</span></div>{% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<div class="toast-region" aria-live="polite" id="toasts"></div>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <div class="dialog-body"><h2 id="confirm-title">Are you sure?</h2><p class="muted" id="confirm-text"></p></div>
+    <div class="dialog-actions"><button class="btn btn-secondary" value="cancel">Cancel</button><button class="btn btn-primary" value="ok" id="confirm-ok">Confirm</button></div>
+  </form>
+</dialog>
+</body>
+</html>

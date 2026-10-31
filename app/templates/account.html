@@ -1,0 +1,36 @@
+{% extends "layouts/app.html" %}
+{% from "macros.html" import csrf, err, invalid with context %}
+{% block title %}Account settings{% endblock %}
+{% block crumbs %}<span aria-current="page">Account settings</span>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Account settings</h1><p>Signed in as {{ auth.user.email }} ({{ 'administrator' if auth.is_admin else 'business owner' }}).</p></div></div>
+
+<form class="card" method="post" action="/account/profile" data-busy-on-submit>
+  {{ csrf() }}
+  <div class="card-body">
+    <section class="form-section">
+      <div class="intro"><h2>Profile</h2><p>Your name appears in the sidebar and activity log.</p></div>
+      <div class="stack">
+        <div class="field"><label for="name">Name</label><input class="input" id="name" name="name" maxlength="120" value="{{ auth.user.name }}" autocomplete="name"></div>
+        <div class="field"><label for="acct-email">Email</label><input class="input" id="acct-email" value="{{ auth.user.email }}" readonly><p class="hint">Ask an administrator to change your sign-in email.</p></div>
+        <div><button class="btn btn-secondary" type="submit">Save profile</button></div>
+      </div>
+    </section>
+  </div>
+</form>
+
+<form class="card" method="post" action="/account/password" novalidate data-busy-on-submit>
+  {{ csrf() }}
+  <div class="card-body">
+    <section class="form-section">
+      <div class="intro"><h2>Password</h2><p>Changing your password signs you out on every device.</p></div>
+      <div class="stack">
+        <div class="field"><label for="current_password">Current password</label><input class="input" id="current_password" name="current_password" type="password" autocomplete="current-password" required {{ invalid(errors, 'current_password') }}>{{ err(errors, 'current_password') }}</div>
+        <div class="field"><label for="new_password">New password</label><input class="input" id="new_password" name="new_password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="pw-hint" {{ invalid(errors, 'new_password') }}><p class="hint" id="pw-hint">At least 12 characters. A short sentence is easy to remember and hard to guess.</p>{{ err(errors, 'new_password') }}</div>
+        <div class="field"><label for="confirm_password">Confirm new password</label><input class="input" id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" required {{ invalid(errors, 'confirm_password') }}>{{ err(errors, 'confirm_password') }}</div>
+        <div><button class="btn btn-primary" type="submit">{{ icon('lock') }}Change password</button></div>
+      </div>
+    </section>
+  </div>
+</form>
+{% endblock %}
