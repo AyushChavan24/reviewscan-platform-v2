@@ -1,0 +1,25 @@
+# Never send secrets, local data or tooling into the image build.
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite*
+.git
+.gitignore
+.venv
+venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+tests
+docs
+node_modules
+*.log
+*.pem
+Dockerfile
+compose*.yaml
+render.yaml
+Caddyfile
+*.md
+.vscode
+.idea

@@ -1,0 +1,58 @@
+# Local PostgreSQL for development:
+#   docker compose up -d db
+#   DATABASE_URL=postgresql://reviewscan:reviewscan@127.0.0.1:5433/reviewscan
+#
+# Full stack (app + db), e.g. on a VPS behind Caddy:
+#   docker compose --profile app up -d --build
+#   docker compose --profile app --profile proxy up -d --build   # adds Caddy HTTPS
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-reviewscan}
+      POSTGRES_USER: ${POSTGRES_USER:-reviewscan}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reviewscan}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    profiles: [app]
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-reviewscan}:${POSTGRES_PASSWORD:-reviewscan}@db:5432/${POSTGRES_DB:-reviewscan}
+      PORT: "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    profiles: [proxy]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

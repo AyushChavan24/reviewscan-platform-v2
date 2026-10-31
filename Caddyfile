@@ -1,0 +1,6 @@
+# HTTPS reverse proxy for a VPS deployment (Hostinger or similar).
+# Set PUBLIC_DOMAIN in .env and point the domain's DNS A record at the server.
+{$PUBLIC_DOMAIN} {
+    encode zstd gzip
+    reverse_proxy web:8000
+}
