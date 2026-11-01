@@ -1,0 +1,50 @@
+// ReviewScan on Cloudflare Workers (Free plan compatible).
+// Docs: https://developers.cloudflare.com/workers/wrangler/configuration/
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "reviewscan",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "minify": true,
+  "preview_urls": true,
+
+  // CSS, JS, fonts and icons are served straight from Cloudflare's asset store.
+  // Requests that match a file never invoke the Worker (no CPU, no request quota).
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+
+  // Create with: npx wrangler d1 create reviewscan
+  // then paste the printed database_id below (see CLOUDFLARE_DEPLOYMENT.md, step B).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "reviewscan",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Retries transient email failures. Free plan allows 5 cron triggers per account.
+  "triggers": { "crons": ["*/10 * * * *"] },
+
+  // Non-secret settings. Secrets (SECRET_KEY, SETUP_TOKEN, SMTP_PASSWORD, RESEND_API_KEY)
+  // are set with `npx wrangler secret put NAME` or in the dashboard — never here.
+  "vars": {
+    "ENVIRONMENT": "production",
+    "PUBLIC_BASE_URL": "",
+    "EMAIL_PROVIDER": "none",
+    "SMTP_HOST": "smtp.gmail.com",
+    "SMTP_PORT": "587",
+    "SMTP_SECURITY": "starttls",
+    "SMTP_USERNAME": "",
+    "SMTP_FROM": "",
+    "SMTP_FROM_NAME": "ReviewScan",
+    "EMAIL_FROM": "",
+    "PBKDF2_ITERATIONS": "100000"
+  },
+
+  "observability": { "enabled": true }
+}
