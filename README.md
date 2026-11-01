@@ -1,12 +1,35 @@
-# ReviewScan V2
+# ReviewScan
 
 A multi-business QR review platform. Each business gets a branded review page, a printable QR card, review-writing suggestions, a private feedback inbox and owner email alerts — all managed from one administrator dashboard.
 
 | Customer page (390 px) | Admin dashboard (1440 px) |
 | --- | --- |
-| ![Customer rating page](docs/screenshots/customer-suggestions-390.png) | ![Admin dashboard](docs/screenshots/admin-dashboard-1440.png) |
+| ![Customer rating page](docs/screenshots/after/customer-review-390.png) | ![Admin dashboard](docs/screenshots/after/admin-dashboard-1440.png) |
 
-More screenshots are in [docs/screenshots](docs/screenshots).
+## Two ways to run it
+
+| | **Cloudflare Worker** (`worker/`) — recommended for the pilot | **Docker / FastAPI** (repository root) |
+| --- | --- | --- |
+| Hosting | Cloudflare Workers Free + D1 + Static Assets | Render, Hostinger VPS or any Docker host + PostgreSQL |
+| UI | ReviewScan 3 redesign | V2 interface |
+| Email | SMTP over Cloudflare TCP sockets (Gmail 587/465) or HTTPS API | FastAPI-Mail over SMTP |
+| Guide | [CLOUDFLARE_DEPLOYMENT.md](CLOUDFLARE_DEPLOYMENT.md) | [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md) |
+| Design notes | [docs/CLOUDFLARE_ARCHITECTURE.md](docs/CLOUDFLARE_ARCHITECTURE.md), [docs/REDESIGN.md](docs/REDESIGN.md) | [ARCHITECTURE.md](ARCHITECTURE.md) |
+
+Both implement the same business rules, tenant isolation and email state machine. The data stores are separate; `worker/scripts/export_v2_to_d1.py` copies businesses (and, if you choose, feedback) from the Docker version into D1.
+
+### Cloudflare quick start (local)
+
+```powershell
+cd worker
+npm ci
+copy .dev.vars.example .dev.vars
+npm run db:migrate:local
+npm run db:seed:demo:local     # optional demo data, no accounts
+npm run dev                    # http://127.0.0.1:8787/setup
+```
+
+The rest of this README describes the Docker/FastAPI version.
 
 ## How it works
 

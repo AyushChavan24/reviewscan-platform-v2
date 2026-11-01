@@ -1,5 +1,23 @@
 # Security
 
+## Cloudflare Worker (`worker/`)
+
+The Worker keeps every control listed below for the Docker version, with these runtime differences:
+
+| Area | Worker implementation |
+| --- | --- |
+| Passwords | PBKDF2-HMAC-SHA256 via Web Crypto, 100 000 iterations, 16-byte random salt, cost stored per hash; constant-time comparison; dummy hash for unknown users |
+| Secrets | Cloudflare secrets (`SECRET_KEY`, `SETUP_TOKEN`, `SMTP_PASSWORD`, `RESEND_API_KEY`); never in `wrangler.jsonc`, Git or the client. Local `.dev.vars` is git-ignored. Production refuses to serve pages without a strong `SECRET_KEY`. |
+| First admin | `/setup` requires `SETUP_TOKEN`, is throttled, and returns 404 once any admin exists |
+| Client IP | `CF-Connecting-IP`, set by Cloudflare (stored only as a keyed hash) |
+| CSP | Same strict policy; per-request nonce only for the business colour `<style>` |
+| Email | SMTP over TLS (STARTTLS 587 / implicit TLS 465) with certificate validation by the runtime; credentials only in secrets; logs contain feedback id and a sanitised reason only |
+| Data | D1 with foreign keys and CHECK constraints; all SQL uses bound parameters; multi-step writes use atomic `batch()` |
+
+Operator notes: delete `SETUP_TOKEN` after creating the admin; take regular `wrangler d1 export` backups; D1 Time Travel keeps 7 days on Free.
+
+## Docker / FastAPI version
+
 ## Controls in place
 
 | Area | Implementation |
