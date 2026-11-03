@@ -62,7 +62,7 @@ Non-secret settings live in `wrangler.jsonc` → `vars` (edit, commit, redeploy)
 | --- | --- | --- |
 | `ENVIRONMENT` | `production` | Refuses to run without a strong `SECRET_KEY` |
 | `PUBLIC_BASE_URL` | empty | Leave empty to use the address the site is opened on (the workers.dev URL). Set to `https://reviews.<yourdomain>` once a custom domain is live. Used in QR codes and email links. |
-| `EMAIL_PROVIDER` | `none` | `none`, `smtp` or `resend` (see N) |
+| `EMAIL_PROVIDER` | `smtp` | `none`, `smtp` or `resend` (see N) |
 | `PBKDF2_ITERATIONS` | `100000` | Password hashing cost (10 000–100 000) |
 
 > Wrangler replaces dashboard-edited **variables** with the values in `wrangler.jsonc` on every deploy. Keep non-secret settings in the file. **Secrets are never overwritten** by deploys.
@@ -136,8 +136,8 @@ npx wrangler d1 execute DB --remote --command "UPDATE users SET password_hash='<
 ## N. Configure optional email delivery
 **Option 1 — Gmail over SMTP (keeps your existing setup).** Workers can open TCP connections; Cloudflare blocks only port 25.
 1. In Gmail: turn on 2-Step Verification and create an **App Password**.
-2. In `wrangler.jsonc` → `vars`: `"EMAIL_PROVIDER": "smtp"`, `"SMTP_HOST": "smtp.gmail.com"`, `"SMTP_PORT": "587"`, `"SMTP_SECURITY": "starttls"`, `"SMTP_USERNAME": "<you@gmail.com>"`, `"SMTP_FROM": "<you@gmail.com>"`.
-3. `npx wrangler secret put SMTP_PASSWORD` → paste the app password.
+2. In `wrangler.jsonc` → `vars`: `"EMAIL_PROVIDER": "smtp"`, `"SMTP_HOST": "smtp.gmail.com"`, `"SMTP_PORT": "587"`, and `"SMTP_SECURITY": "starttls"`. These are already the production defaults.
+3. Store every Gmail-specific value as a Worker secret (not in `vars`): `npx wrangler secret put SMTP_USERNAME`, `npx wrangler secret put SMTP_PASSWORD`, and `npx wrangler secret put SMTP_FROM`. Use the same Gmail address for username and from-address unless Gmail has a separately verified send-as address.
 4. `npx wrangler deploy`.
 5. **Account settings → Email delivery → Send a test email to me.** It reports the failing stage (connection, sign-in, sender, recipient) without revealing credentials. "Accepted" means Gmail took the message — check the inbox and spam folder.
 

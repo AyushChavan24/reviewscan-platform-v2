@@ -1,310 +1,112 @@
-import { categoriesOf, feedbackProblem, reviewProblem, routeForRating, validReviewUrl } from './review-core.mjs?v=3.0.0';
-
-const config = JSON.parse(document.getElementById('rv-config').textContent || '{}');
+const config = JSON.parse(document.getElementById('rv-config')?.textContent || '{}');
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const PAGE = 6;
-const suggestions = Array.isArray(config.suggestions) ? config.suggestions : [];
-const state = { rating: 0, lang: config.lang || 'en', category: '__all', showAll: false, selected: -1 };
-const t = (key) => config.strings?.[state.lang]?.[key] ?? config.strings?.en?.[key] ?? key;
-const icon = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true" focusable="false"><use href="/static/icons.svg?v=3.0.0#${name}"></use></svg>`;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const words = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
+const state = { rating: 0, tags: new Set(), generated: false, approved: '' };
 
-function toast(message) {
-  const region = $('#toasts');
-  const el = document.createElement('div');
-  el.className = 'toast';
-  el.innerHTML = icon('circle-check');
-  const span = document.createElement('span');
-  span.textContent = message;
-  el.append(span);
-  region.append(el);
-  setTimeout(() => el.remove(), 4000);
-}
-
-// ---------------------------------------------------------------- language
-
-function applyLang(lang) {
-  state.lang = lang;
-  document.documentElement.lang = lang;
-  $('#main').lang = lang;
-  for (const el of $$('[data-i18n]')) el.textContent = t(el.dataset.i18n);
-  for (const el of $$('[data-i18n-placeholder]')) el.placeholder = t(el.dataset.i18nPlaceholder);
-  $$('.rv-star').forEach((b) => b.setAttribute('aria-label', `${b.dataset.rating} / 5, ${t('w' + b.dataset.rating)}`));
-  if (state.rating) $('#rv-word').textContent = t('w' + state.rating);
-  renderChips();
-  renderCards();
-}
-$('#rv-lang')?.addEventListener('change', (e) => {
-  applyLang(e.target.value);
-  fetch('/api/lang', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: e.target.value }) }).catch(() => {});
-});
-
-// ---------------------------------------------------------------- steps
-
-function show(step, { push = true } = {}) {
-  for (const s of $$('[data-step]')) s.hidden = s.dataset.step !== step;
+function show(step) {
+  $$('[data-step]').forEach((el) => { el.hidden = el.dataset.step !== step; });
   const active = $(`[data-step="${step}"]`);
-  if (push && history.state?.step !== step) history.pushState({ step, rating: state.rating }, '');
-  window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
-  const target = step === 'copied' || step === 'thanks' ? active : active?.querySelector('h1, h2');
-  if (target) { target.setAttribute('tabindex', '-1'); target.focus({ preventScroll: true }); }
+  scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+  const heading = active?.querySelector('h1,h2');
+  if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
 }
-window.addEventListener('popstate', (e) => {
-  if (e.state?.rating) paint(e.state.rating);
-  show(e.state?.step || 'rate', { push: false });
-});
 
-// ---------------------------------------------------------------- rating
-
-const stars = $$('.rv-star');
-function paint(n) {
-  stars.forEach((b) => b.classList.toggle('lit', Number(b.dataset.rating) <= n));
-  $('#rv-word').textContent = n ? t('w' + n) : '';
-}
-function pick(n) {
-  state.rating = n;
-  paint(n);
-  stars.forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.rating) === n)));
-  const b = stars[n - 1];
-  b.classList.remove('pop');
-  void b.offsetWidth;
-  b.classList.add('pop');
-  for (const el of $$('[data-picked]')) {
-    el.innerHTML = Array.from({ length: 5 }, (_, i) => icon('star', i < n ? '' : 'off')).join('');
-    el.setAttribute('role', 'img');
-    el.setAttribute('aria-label', `${n} / 5`);
-  }
-  resetFeedbackErrors();
-  setTimeout(() => show(routeForRating(n)), reduceMotion ? 0 : 320);
-}
-stars.forEach((b) => {
-  const n = Number(b.dataset.rating);
-  b.addEventListener('click', () => pick(n));
-  b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') paint(n); });
-  b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') paint(state.rating); });
-  b.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      stars[Math.min(4, Math.max(0, n - 1 + (e.key === 'ArrowRight' ? 1 : -1)))].focus();
-    }
+function error(el, message = '') { el.textContent = message; el.hidden = !message; }
+function paintRating() {
+  $$('.rv-star').forEach((button) => {
+    const n = Number(button.dataset.rating);
+    button.classList.toggle('lit', n <= state.rating);
+    button.setAttribute('aria-checked', String(n === state.rating));
   });
-});
-$$('[data-go]').forEach((b) => b.addEventListener('click', () => {
-  if (b.dataset.go === 'rate') { state.rating = 0; paint(0); stars.forEach((s) => s.setAttribute('aria-pressed', 'false')); }
-  show(b.dataset.go);
+  $('#rv-word').textContent = words[state.rating];
+  $('#rv-rate-continue').disabled = !state.rating;
+  $$('[data-picked]').forEach((el) => { el.textContent = `${'★'.repeat(state.rating)}${'☆'.repeat(5 - state.rating)}  ${state.rating} out of 5`; el.setAttribute('aria-label', `${state.rating} out of 5 stars`); });
+}
+
+$$('.rv-star').forEach((button) => button.addEventListener('click', () => { state.rating = Number(button.dataset.rating); paintRating(); }));
+$$('.rv-star').forEach((button, index, stars) => button.addEventListener('keydown', (event) => {
+  if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(event.key)) return;
+  event.preventDefault();
+  const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+  const next = stars[(index + delta + stars.length) % stars.length];
+  next.focus(); state.rating = Number(next.dataset.rating); paintRating();
+}));
+$('#rv-rate-continue')?.addEventListener('click', () => state.rating && show('tags'));
+
+$$('.rv-tag').forEach((button) => button.addEventListener('click', () => {
+  const tag = button.dataset.tag;
+  if (state.tags.has(tag)) state.tags.delete(tag); else state.tags.add(tag);
+  button.classList.toggle('selected', state.tags.has(tag));
+  button.setAttribute('aria-pressed', String(state.tags.has(tag)));
+  $('#rv-detail-count').textContent = `${state.tags.size} detail${state.tags.size === 1 ? '' : 's'} selected`;
 }));
 
-// ---------------------------------------------------------------- review ideas
-
-const cardsEl = $('[data-cards]');
-const chipsEl = $('[data-chips]');
-const textarea = $('#rv-text');
-
-function visible() {
-  const list = suggestions.map((s, i) => ({ ...s, index: i })).filter((s) => state.category === '__all' || s.category === state.category);
-  return { list: state.showAll ? list : list.slice(0, PAGE), total: list.length };
-}
-
-function renderChips() {
-  if (!chipsEl) return;
-  const cats = categoriesOf(suggestions);
-  if (cats.length < 2) { chipsEl.hidden = true; return; }
-  chipsEl.hidden = false;
-  chipsEl.replaceChildren();
-  for (const cat of ['__all', ...cats]) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'rv-chip';
-    b.textContent = cat === '__all' ? t('filterAll') : cat;
-    b.setAttribute('aria-pressed', String(state.category === cat));
-    b.addEventListener('click', () => { state.category = cat; state.showAll = false; renderChips(); renderCards(); });
-    chipsEl.append(b);
-  }
-}
-
-function select(index, focus = false) {
-  state.selected = index;
-  textarea.value = suggestions[index].text;
-  updateCount();
-  hideReviewError();
-  for (const el of $$('.rv-card', cardsEl)) {
-    const on = Number(el.dataset.index) === index;
-    el.setAttribute('aria-checked', String(on));
-    el.tabIndex = on ? 0 : -1;
-    if (on && focus) el.focus();
-  }
-}
-
-function renderCards() {
-  if (!cardsEl) return;
-  cardsEl.replaceChildren();
-  const { list, total } = visible();
-  list.forEach((s, pos) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'rv-card';
-    b.setAttribute('role', 'radio');
-    b.dataset.index = String(s.index);
-    const checked = s.index === state.selected;
-    b.setAttribute('aria-checked', String(checked));
-    b.tabIndex = checked || (state.selected < 0 && pos === 0) ? 0 : -1;
-    b.innerHTML = `<span class="tick">${icon('check')}</span>`;
-    const cat = document.createElement('span'); cat.className = 'cat'; cat.textContent = s.category;
-    const ttl = document.createElement('span'); ttl.className = 'ttl'; ttl.textContent = s.title;
-    const txt = document.createElement('span'); txt.className = 'txt'; txt.textContent = s.text;
-    b.append(cat, ttl, txt);
-    b.addEventListener('click', () => select(s.index));
-    b.addEventListener('keydown', (e) => {
-      const keys = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
-      if (!(e.key in keys)) return;
-      e.preventDefault();
-      const items = $$('.rv-card', cardsEl);
-      const next = items[(items.indexOf(b) + keys[e.key] + items.length) % items.length];
-      select(Number(next.dataset.index), true);
-    });
-    cardsEl.append(b);
-  });
-  if (!state.showAll && total > PAGE) {
-    const more = document.createElement('button');
-    more.type = 'button';
-    more.className = 'btn btn-ghost rv-more';
-    more.textContent = `${t('showMore')} (${total - PAGE})`;
-    more.addEventListener('click', () => { state.showAll = true; renderCards(); });
-    cardsEl.append(more);
-  }
-}
-
-function updateCount() { const c = $('#rv-count'); if (c && textarea) c.textContent = `${textarea.value.length} / 2000`; }
-function showReviewError(key) {
-  const el = $('[data-review-error]');
-  el.innerHTML = icon('circle-alert');
-  const span = document.createElement('span');
-  span.textContent = t(key);
-  el.append(span);
-  el.hidden = false;
-}
-function hideReviewError() { const el = $('[data-review-error]'); if (el) el.hidden = true; }
-
-async function copyText(value) {
-  if (navigator.clipboard?.writeText && window.isSecureContext) {
-    try { await navigator.clipboard.writeText(value); return true; } catch { /* fall back */ }
-  }
-  const helper = document.createElement('textarea');
-  helper.value = value;
-  helper.setAttribute('readonly', '');
-  helper.style.position = 'fixed';
-  helper.style.opacity = '0';
-  document.body.append(helper);
-  helper.select();
-  helper.setSelectionRange(0, value.length);
-  let ok = false;
-  try { ok = document.execCommand('copy'); } catch { ok = false; }
-  helper.remove();
-  return ok;
-}
-
-async function copyAndOpen() {
-  const btn = $('#rv-copy');
-  const value = textarea.value.trim();
-  if (!validReviewUrl(config.googleReviewUrl)) { showReviewError('noGoogle'); return; }
-  const problem = reviewProblem(value, $('#rv-confirm').checked);
-  if (problem) {
-    showReviewError(problem);
-    (problem === 'errConfirm' ? $('#rv-confirm') : textarea).focus();
+async function generate(regenerate = false) {
+  const comments = $('#rv-comments').value.trim();
+  if (state.tags.size < 2 && comments.length < 12) {
+    error($('#rv-generate-error'), 'Select at least two details, or add a short comment about your experience.');
+    $('#rv-generate-error').focus?.();
     return;
   }
-  btn.setAttribute('aria-busy', 'true');
-  const copied = await copyText(value);
-  btn.removeAttribute('aria-busy');
-  $('#rv-copied').value = value;
-  const w = window.open(config.googleReviewUrl, '_blank');
-  if (w) { try { w.opener = null; } catch { /* cross-origin */ } }
-  if (!copied) $('#rv-copybox').open = true;
-  show('copied');
-  toast(copied ? t('copiedToast') : t('errCopy'));
-  if (!w) window.location.assign(config.googleReviewUrl);
-}
-
-if (textarea) {
-  textarea.addEventListener('input', () => { updateCount(); hideReviewError(); });
-  $('#rv-copy').addEventListener('click', copyAndOpen);
-  $('#rv-confirm').addEventListener('change', hideReviewError);
-  $('#rv-copied')?.addEventListener('focus', (e) => e.target.select());
-}
-
-// ---------------------------------------------------------------- private feedback
-
-const form = $('#rv-form');
-function fieldError(field, key) {
-  const err = $(`#fb-${field}-error`);
-  const input = $(`#fb-${field}`);
-  if (!err || !input) return;
-  if (key) {
-    err.textContent = t(key);
-    err.hidden = false;
-    input.setAttribute('aria-invalid', 'true');
-    input.setAttribute('aria-describedby', `fb-${field}-error`);
-  } else {
-    err.hidden = true;
-    input.removeAttribute('aria-invalid');
-    input.setAttribute('aria-describedby', field === 'message' ? 'fb-message-hint' : '');
-  }
-}
-function resetFeedbackErrors() {
-  if (!form) return;
-  $('[data-feedback-error]').hidden = true;
-  ['message', 'email', 'phone'].forEach((f) => fieldError(f, null));
-}
-
-form?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const btn = $('#fb-submit');
-  const banner = $('[data-feedback-error]');
-  resetFeedbackErrors();
-  const message = $('#fb-message').value;
-  const email = $('#fb-email').value.trim();
-  const phone = $('#fb-phone').value.trim();
-  const problem = feedbackProblem(message, email, phone);
-  if (problem) { fieldError(problem.field, problem.key); $(`#fb-${problem.field}`).focus(); return; }
-  btn.setAttribute('aria-busy', 'true');
-  btn.disabled = true;
+  const button = regenerate ? $('#rv-regenerate') : $('#rv-generate');
+  const previous = button.innerHTML;
+  button.disabled = true;
+  button.textContent = regenerate ? 'Regenerating…' : 'Writing your draft…';
+  error($('#rv-generate-error')); error($('#rv-preview-error'));
   try {
-    const res = await fetch(config.feedbackEndpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        rating: state.rating || 1, message, name: $('#fb-name').value, email, phone,
-        topics: $$('input[name="topics"]:checked', form).map((i) => i.value),
-        website: $('#fb-website').value, token: config.formToken,
-      }),
-    });
-    const payload = await res.json().catch(() => ({}));
-    if (!res.ok || !payload.ok) throw new Error(payload.error || 'Your feedback could not be sent. Please try again.');
-    $('[data-reply-note]').hidden = !email;
-    form.reset();
-    show('thanks');
+    const response = await fetch(config.generateEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ rating: state.rating, tags: [...state.tags], comments, length: $('input[name="length"]:checked')?.value || 'short', regenerate, token: config.formToken }) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'The writing assistant could not create a review.');
+    $('#rv-text').value = data.review;
+    state.generated = true;
+    $('#rv-duplicate-note').hidden = !data.duplicateFallback;
+    updateCount();
+    show('preview');
   } catch (err) {
-    banner.innerHTML = icon('circle-alert');
-    const span = document.createElement('span');
-    span.textContent = err instanceof TypeError ? t('errNetwork') : err.message;
-    banner.append(span);
-    banner.hidden = false;
-  } finally {
-    btn.removeAttribute('aria-busy');
-    btn.disabled = false;
-  }
-});
-['message', 'email', 'phone'].forEach((f) => $(`#fb-${f}`)?.addEventListener('input', () => fieldError(f, null)));
-
-// ---------------------------------------------------------------- misc
-
-for (const img of $$('img[data-fallback]')) {
-  const fb = () => { img.parentElement.textContent = img.dataset.fallback; };
-  if (img.complete && img.naturalWidth === 0) fb();
-  else img.addEventListener('error', fb, { once: true });
+    const message = !err?.message || /failed to fetch/i.test(err.message) ? 'The writing assistant could not be reached. Check your connection and try again.' : err.message;
+    error(regenerate ? $('#rv-preview-error') : $('#rv-generate-error'), message);
+  } finally { button.disabled = false; button.innerHTML = previous; }
 }
 
-renderChips();
-renderCards();
-history.replaceState({ step: 'rate' }, '');
+$('#rv-generate')?.addEventListener('click', () => generate(false));
+$('#rv-regenerate')?.addEventListener('click', () => {
+  if ($('#rv-text').value.trim() !== state.approved && $('#rv-text').value.trim() && !confirm('Regenerating will replace the text currently in the editor. Continue?')) return;
+  generate(true);
+});
+$('#rv-write-own')?.addEventListener('click', () => { state.generated = false; if (!$('#rv-text').value) $('#rv-text').value = $('#rv-comments').value.trim(); updateCount(); show('preview'); $('#rv-text').focus(); });
+
+function updateCount() { $('#rv-count').textContent = `${$('#rv-text').value.length} / 2000`; }
+$('#rv-text')?.addEventListener('input', updateCount);
+$('#rv-approve')?.addEventListener('click', () => {
+  const text = $('#rv-text').value.trim();
+  if (text.length < 10) return error($('#rv-preview-error'), 'Write at least 10 characters before continuing.');
+  error($('#rv-preview-error')); state.approved = text; $('#rv-final-text').value = text; show('handoff');
+});
+
+async function copyReview() {
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('unavailable');
+    await navigator.clipboard.writeText(state.approved);
+    $('#rv-copy-status').textContent = 'Copied. Open Google, choose your actual star rating, paste the review, and publish it yourself.';
+    $('#rv-copy-fallback').hidden = true;
+    return true;
+  } catch {
+    $('#rv-copy-status').textContent = 'Automatic copying was blocked. Select the text below and copy it manually, then open Google.';
+    $('#rv-copy-fallback').hidden = false;
+    $('#rv-final-text').focus(); $('#rv-final-text').select();
+    return false;
+  }
+}
+$('#rv-copy')?.addEventListener('click', copyReview);
+$('#rv-copy-open')?.addEventListener('click', async () => {
+  const copying = copyReview();
+  const opened = config.googleReviewUrl ? window.open(config.googleReviewUrl, '_blank', 'noopener,noreferrer') : null;
+  await copying;
+  if (!opened && config.googleReviewUrl) $('#rv-open-google')?.focus();
+});
+
+$$('[data-go]').forEach((button) => button.addEventListener('click', () => show(button.dataset.go)));
+$('.rv-logo img')?.addEventListener('error', (e) => { const p = e.currentTarget.parentElement; p.textContent = e.currentTarget.dataset.fallback || 'R'; });
+paintRating();

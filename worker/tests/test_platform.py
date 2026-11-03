@@ -179,15 +179,16 @@ def test_search_tabs_and_pagination(server, admin):
     assert "No businesses match" in admin.get("/admin/businesses?q=%25%25%25zz").text  # LIKE wildcards are literal
 
 
-def test_delete_requires_exact_slug(server, admin):
+def test_archive_requires_exact_slug_and_preserves_records(server, admin):
     biz = create_business(admin)
     submit(new_client(server), biz["slug"], message="Feedback that will be deleted with the business.")
     token = csrf_from(admin.get(f"/admin/businesses/{biz['id']}").text)
     assert admin.post(f"/admin/businesses/{biz['id']}/delete", data={"csrf_token": token, "confirm": "nope"}).status_code == 400
     assert admin.post(f"/admin/businesses/{biz['id']}/delete", data={"csrf_token": token, "confirm": biz["slug"]}).status_code == 303
-    assert not server.query("SELECT id FROM businesses WHERE id = ?", biz["id"])
-    assert not server.query("SELECT id FROM feedback WHERE business_id = ?", biz["id"])  # ON DELETE CASCADE
-    assert not server.query("SELECT id FROM review_suggestions WHERE business_id = ?", biz["id"])
+    row = server.query("SELECT active, archived_at FROM businesses WHERE id = ?", biz["id"])[0]
+    assert row["active"] == 0 and row["archived_at"]
+    assert server.query("SELECT id FROM feedback WHERE business_id = ?", biz["id"])
+    assert new_client(server).get(f"/r/{biz['slug']}").status_code == 404
 
 
 def test_suggestions_editor(server, admin):
@@ -199,8 +200,8 @@ def test_suggestions_editor(server, admin):
     ok = admin.post(url, data={"csrf_token": token, "title": ["Great coffee", "Kind staff"], "category": ["Drinks", ""],
                                "text": ["The coffee was rich and served hot.", "The staff were kind and quick to help."]})
     assert ok.status_code == 303
-    public = new_client(server).get(f"/r/{biz['slug']}").text
-    assert "The coffee was rich and served hot." in public and "Kind staff" in public
+    stored = server.query("SELECT title, text FROM review_suggestions WHERE business_id = ? ORDER BY position", biz["id"])
+    assert stored[0]["text"] == "The coffee was rich and served hot." and stored[1]["title"] == "Kind staff"
     admin.post(f"{url}/reset", data={"csrf_token": token})
     assert len(server.query("SELECT id FROM review_suggestions WHERE business_id = ?", biz["id"])) == 8
 
@@ -223,10 +224,55 @@ def test_review_page_markup_has_no_gating(server, admin):
     page = new_client(server).get(f"/r/{biz['slug']}").text
     for n in range(1, 6):
         assert f'data-rating="{n}"' in page
-    assert "Copy &amp; open Google" in page and "Google does not let other sites post for you" in page
-    feedback_step = page.split('data-step="feedback"')[1].split('data-step="copied"')[0]
-    assert "Write a Google review" in feedback_step and "https://g.page/r/TESTONLY/review" in feedback_step
+    assert "Copy Review &amp; Open Google" in page and "All ratings can continue to Google" in page
+    assert "Open Google Reviews" in page and "https://g.page/r/TESTONLY/review" in page
+    assert 'data-step="feedback"' not in page
     assert "Cafe &lt;Blue&gt;" in page and "<Blue>" not in page
+
+
+@pytest.mark.parametrize("rating", [1, 2, 3, 4, 5])
+def test_ai_review_generation_is_available_for_every_rating(server, admin, rating):
+    biz = create_business(admin, industry="restaurant")
+    c = new_client(server)
+    r = c.post(f"/api/r/{biz['slug']}/generate", json={
+        "rating": rating,
+        "tags": ["Delicious food", "Friendly staff"],
+        "comments": "",
+        "length": "short",
+        "regenerate": False,
+        "token": form_token(biz["slug"]),
+    })
+    assert r.status_code == 200, r.text
+    assert len(r.json()["review"]) >= 20
+    usage = server.query("SELECT status, model_identifier FROM ai_usage WHERE business_id = ?", biz["id"])
+    assert usage[-1]["status"] == "success" and usage[-1]["model_identifier"].startswith("@cf/")
+
+
+def test_ai_generation_validates_grounding_input_and_preserves_negative_details(server, admin):
+    biz = create_business(admin, industry="restaurant")
+    c = new_client(server)
+    base = {"rating": 1, "length": "short", "regenerate": False, "token": form_token(biz["slug"])}
+    assert c.post(f"/api/r/{biz['slug']}/generate", json={**base, "tags": [], "comments": ""}).status_code == 422
+    assert c.post(f"/api/r/{biz['slug']}/generate", json={**base, "tags": ["Invented option", "Friendly staff"], "comments": ""}).status_code == 422
+    r = c.post(f"/api/r/{biz['slug']}/generate", json={**base, "tags": ["Long waiting time", "Food could be improved"], "comments": ""})
+    assert r.status_code == 200
+    text = r.json()["review"].lower()
+    assert "waiting" in text and "improved" in text and "excellent" not in text
+    draft = server.query("SELECT normalized_hash, fingerprint, metadata FROM review_drafts WHERE business_id = ?", biz["id"])[0]
+    assert len(draft["normalized_hash"]) == 64 and "Long waiting time" not in draft["metadata"]
+
+
+def test_ai_exact_duplicate_is_retried_and_monthly_quota_is_enforced(server, admin):
+    biz = create_business(admin, industry="restaurant", monthly_ai_allowance="2")
+    c = new_client(server)
+    body = {"rating": 5, "tags": ["Delicious food", "Friendly staff"], "comments": "", "length": "short", "regenerate": False, "token": form_token(biz["slug"])}
+    first = c.post(f"/api/r/{biz['slug']}/generate", json=body)
+    second = c.post(f"/api/r/{biz['slug']}/generate", json={**body, "regenerate": True})
+    assert first.status_code == second.status_code == 200
+    assert first.json()["review"] != second.json()["review"]
+    assert len(server.query("SELECT id FROM review_drafts WHERE business_id = ?", biz["id"])) == 2
+    exhausted = c.post(f"/api/r/{biz['slug']}/generate", json=body)
+    assert exhausted.status_code == 429 and "capacity" in exhausted.json()["error"]
 
 
 @pytest.mark.parametrize("body,status,text", [
@@ -455,8 +501,7 @@ def test_sidebar_preference_and_language_cookie(server, admin):
     c = new_client(server)
     assert "rs_lang=mr" in c.post("/api/lang", json={"lang": "mr"}).headers["set-cookie"]
     biz = create_business(admin)
-    assert "तुमचा अनुभव कसा होता?" in c.get(f"/r/{biz['slug']}").text
-    assert "आपका अनुभव कैसा रहा?" in new_client(server).get(f"/r/{biz['slug']}", headers={"accept-language": "hi-IN,hi;q=0.9"}).text
+    assert "How was your experience?" in c.get(f"/r/{biz['slug']}").text
 
 
 def test_admin_can_send_test_email_to_self_only(server, admin):

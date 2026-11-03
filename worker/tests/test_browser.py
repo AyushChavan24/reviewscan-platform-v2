@@ -95,18 +95,17 @@ def test_customer_screens(browser, site, width):
     assert overflow(page) <= 0
     shot(page, f"customer-rate-{width}", full=False)
     page.click('[data-rating="5"]')
-    page.wait_for_selector('[data-step="review"]:not([hidden])')
-    page.click(".rv-card >> nth=0")
+    page.click("#rv-rate-continue")
+    page.wait_for_selector('[data-step="tags"]:not([hidden])')
+    page.locator(".rv-tag").nth(0).click()
+    page.locator(".rv-tag").nth(1).click()
     assert overflow(page) <= 0
     if width in (320, 390, 1440):
-        shot(page, f"customer-review-{width}")
-    page.click('[data-step="review"] .rv-back')
-    page.click('[data-rating="2"]')
-    page.wait_for_selector('[data-step="feedback"]:not([hidden])')
-    page.check('input[value="wait"]', force=True)
-    assert overflow(page) <= 0
-    if width in (320, 390, 1440):
-        shot(page, f"customer-feedback-{width}")
+        shot(page, f"customer-tags-{width}")
+    page.click("#rv-generate")
+    page.wait_for_selector('[data-step="preview"]:not([hidden])')
+    assert page.input_value("#rv-text")
+    if width in (320, 390, 1440): shot(page, f"customer-review-{width}")
     page.context.close()
 
 
@@ -123,31 +122,27 @@ def test_public_and_error_screens(browser, site):
 
 # ---------------------------------------------------------------- customer flows
 
-@pytest.mark.parametrize("rating", [4, 5])
-def test_positive_ratings_copy_and_open_google(browser, site, rating):
+@pytest.mark.parametrize("rating", [1, 2, 3, 4, 5])
+def test_all_ratings_copy_and_open_google(browser, site, rating):
     page = make_page(browser, site)
     page.goto("/r/makeit-digital-media")
     page.click(f'[data-rating="{rating}"]')
-    page.wait_for_selector('[data-step="review"]:not([hidden])')
-    assert page.get_attribute('[data-step="review"] [data-picked]', "aria-label") == f"{rating} / 5"
-    texts = page.locator(".rv-card .txt").all_inner_texts()
-    assert texts and all("[" not in t and "{" not in t for t in texts) and any("MakeIt" in t for t in texts)
-    page.click(".rv-card >> nth=1")
-    assert page.get_attribute(".rv-card >> nth=1", "aria-checked") == "true"
-    assert page.input_value("#rv-text") == texts[1]
-    edited = texts[1] + " Thank you!"
+    page.click("#rv-rate-continue")
+    page.locator(".rv-tag").nth(0).click(); page.locator(".rv-tag").nth(1).click()
+    page.click("#rv-generate")
+    page.wait_for_selector('[data-step="preview"]:not([hidden])')
+    assert f"{rating} out of 5" in page.inner_text('[data-step="preview"] [data-picked]')
+    edited = page.input_value("#rv-text") + " This reflects my experience."
     page.fill("#rv-text", edited)
-    page.click("#rv-copy")
-    assert "Tick the box" in page.inner_text("[data-review-error]")
-    page.check("#rv-confirm")
+    page.click("#rv-approve")
+    page.wait_for_selector('[data-step="handoff"]:not([hidden])')
     with page.context.expect_page() as popup_info:
-        page.click("#rv-copy")
+        page.click("#rv-copy-open")
     popup = popup_info.value
     popup.wait_for_load_state()
     assert popup.url.startswith("https://g.page/r/DEMO-makeit/review") and "Google review stub" in popup.content()
     assert page.evaluate("navigator.clipboard.readText()") == edited
-    page.wait_for_selector('[data-step="copied"]:not([hidden])')
-    assert page.input_value("#rv-copied") == edited
+    assert page.input_value("#rv-final-text") == edited
     if rating == 5:
         shot(page, "customer-copied-390")
     page.context.close()
@@ -157,83 +152,67 @@ def test_review_validation_and_categories(browser, site):
     page = make_page(browser, site)
     page.goto("/r/makeit-digital-media")
     page.click('[data-rating="5"]')
-    page.check("#rv-confirm")
+    page.click("#rv-rate-continue")
+    page.click("#rv-generate")
+    assert "at least two details" in page.inner_text("#rv-generate-error")
+    page.locator(".rv-tag").nth(0).click(); page.locator(".rv-tag").nth(1).click()
+    assert page.get_attribute(".rv-tag >> nth=0", "aria-pressed") == "true"
+    page.locator(".rv-tag").nth(0).click()
+    assert page.get_attribute(".rv-tag >> nth=0", "aria-pressed") == "false"
+    page.click("#rv-write-own")
     page.fill("#rv-text", "Great")
-    page.click("#rv-copy")
-    assert "15 characters" in page.inner_text("[data-review-error]")
-    page.fill("#rv-text", "The [service] was really very good.")
-    page.click("#rv-copy")
-    assert "placeholder" in page.inner_text("[data-review-error]")
-    page.click('.rv-chip:has-text("SEO")')
-    assert all(c == "SEO" for c in page.locator(".rv-card .cat").all_inner_texts())
+    page.click("#rv-approve")
+    assert "at least 10 characters" in page.inner_text("#rv-preview-error")
     page.context.close()
 
 
 @pytest.mark.parametrize("rating", [1, 2, 3])
-def test_low_ratings_private_feedback_saved(browser, site, rating):
+def test_low_ratings_use_same_public_review_path(browser, site, rating):
     page = make_page(browser, site)
     page.goto("/r/bloom-beauty-studio")
     page.click(f'[data-rating="{rating}"]')
-    step = page.locator('[data-step="feedback"]')
-    step.wait_for(state="visible")
-    google = step.locator('a:has-text("Write a Google review")')
-    assert google.is_visible() and google.get_attribute("href") == "https://g.page/r/DEMO-bloom/review"  # no review gating
-    page.click("#fb-submit")
-    assert "at least 10 characters" in page.inner_text("#fb-message-error")
-    assert page.get_attribute("#fb-message", "aria-invalid") == "true"
-    message = f"Browser test rating {rating}: my appointment started late."
-    page.fill("#fb-message", message)
-    page.fill("#fb-email", "bad@")
-    page.click("#fb-submit")
-    assert "valid email" in page.inner_text("#fb-email-error")
-    page.fill("#fb-email", "customer@example.com")
-    page.fill("#fb-name", "Browser Customer")
-    page.fill("#fb-phone", "+91 90000 11111")
-    page.check('input[value="wait"]', force=True)
-    page.click("#fb-submit")
-    page.wait_for_selector('[data-step="thanks"]:not([hidden])')
-    assert page.is_visible("[data-reply-note]")
-    if rating == 2:
-        shot(page, "customer-thanks-390")
-    rows = site.wait_for("SELECT rating, name, email, phone, topics FROM feedback WHERE message = ?", message)
-    assert rows == [{"rating": rating, "name": "Browser Customer", "email": "customer@example.com", "phone": "+91 90000 11111", "topics": "wait"}]
+    page.click("#rv-rate-continue")
+    page.locator(".rv-tag").filter(has_text="could be improved").first.click()
+    page.locator(".rv-tag").filter(has_text="Long waiting time").first.click()
+    page.click("#rv-generate")
+    page.wait_for_selector('[data-step="preview"]:not([hidden])')
+    assert "improved" in page.input_value("#rv-text").lower()
+    page.click("#rv-approve")
+    assert page.get_attribute("#rv-open-google", "href") == "https://g.page/r/DEMO-bloom/review"
     page.context.close()
 
 
 def test_server_and_network_errors_keep_message(browser, site):
     page = make_page(browser, site)
-    page.route("**/api/r/*/feedback", lambda r: r.fulfill(status=429, content_type="application/json", body=json.dumps({"error": "Too many messages right now."})))
+    page.route("**/api/r/*/generate", lambda r: r.fulfill(status=429, content_type="application/json", body=json.dumps({"error": "Too many drafts right now."})))
     page.goto("/r/bloom-beauty-studio")
-    page.click('[data-rating="1"]')
-    page.fill("#fb-message", "This should show the server error message.")
-    page.click("#fb-submit")
-    page.locator("[data-feedback-error]").wait_for(state="visible")
-    assert "Too many messages" in page.inner_text("[data-feedback-error]")
-    page.unroute("**/api/r/*/feedback")
-    page.route("**/api/r/*/feedback", lambda r: r.abort())
-    page.click("#fb-submit")
+    page.click('[data-rating="1"]'); page.click("#rv-rate-continue")
+    page.locator(".rv-tag").nth(0).click(); page.locator(".rv-tag").nth(1).click()
+    page.click("#rv-generate")
+    page.locator("#rv-generate-error").wait_for(state="visible")
+    assert "Too many drafts" in page.inner_text("#rv-generate-error")
+    page.unroute("**/api/r/*/generate")
+    page.route("**/api/r/*/generate", lambda r: r.abort())
+    page.click("#rv-generate")
     for _ in range(50):
-        if "connection" in page.inner_text("[data-feedback-error]"):
+        if "writing assistant" in page.inner_text("#rv-generate-error"):
             break
         page.wait_for_timeout(100)
-    assert "connection" in page.inner_text("[data-feedback-error]")
-    assert page.input_value("#fb-message").startswith("This should")
+    assert "writing assistant" in page.inner_text("#rv-generate-error")
+    assert page.locator(".rv-tag.selected").count() == 2
     page.context.close()
 
 
-def test_language_switch_updates_page_and_persists(browser, site):
+def test_customer_edits_survive_navigation(browser, site):
     page = make_page(browser, site)
     page.goto("/r/bloom-beauty-studio")
-    page.select_option("#rv-lang", "hi")
-    assert page.inner_text("#rv-word") == "" and "स्टार" in page.inner_text(".rv-lede")
     page.click('[data-rating="2"]')
-    page.wait_for_selector('[data-step="feedback"]:not([hidden])')
-    assert page.inner_text("#feedback-title") == "हमें बताइए क्या हुआ"
-    shot(page, "customer-feedback-hindi-390")
-    page.goto("/r/makeit-digital-media")
-    assert page.inner_text("#rate-title") == "आपका अनुभव कैसा रहा?"  # cookie remembered
-    page.select_option("#rv-lang", "mr")
-    assert page.inner_text("#rate-title") == "तुमचा अनुभव कसा होता?"
+    page.click("#rv-rate-continue")
+    page.click("#rv-write-own")
+    page.fill("#rv-text", "This is my own honest review text.")
+    page.click('[data-step="preview"] .rv-back')
+    page.click("#rv-write-own")
+    assert page.input_value("#rv-text") == "This is my own honest review text."
     page.context.close()
 
 
@@ -246,11 +225,11 @@ def test_back_button_and_keyboard_only(browser, site):
     assert page.evaluate("document.activeElement.dataset.rating") == "5"
     assert page.evaluate("getComputedStyle(document.activeElement).outlineStyle") != "none"
     page.keyboard.press("Enter")
-    page.wait_for_selector('[data-step="review"]:not([hidden])')
-    page.focus(".rv-card >> nth=0")
-    page.keyboard.press("ArrowDown")
-    assert page.get_attribute(".rv-card >> nth=1", "aria-checked") == "true"
-    page.go_back()
+    page.focus("#rv-rate-continue"); page.keyboard.press("Enter")
+    page.wait_for_selector('[data-step="tags"]:not([hidden])')
+    page.focus(".rv-tag >> nth=0"); page.keyboard.press("Enter")
+    assert page.get_attribute(".rv-tag >> nth=0", "aria-pressed") == "true"
+    page.click('[data-step="tags"] .rv-back')
     page.wait_for_selector('[data-step="rate"]:not([hidden])')
     page.context.close()
 
@@ -264,7 +243,8 @@ def test_touch_targets(browser, site, width):
       .filter(([, r]) => r.width && (r.height < 34 || (r.width < 44 && r.height < 44))).map(([t, r]) => `${t} ${r.width}x${r.height}`)""")
     assert small == []
     page.click('[data-rating="5"]')
-    page.wait_for_selector('[data-step="review"]:not([hidden])')
+    page.click("#rv-rate-continue")
+    page.wait_for_selector('[data-step="tags"]:not([hidden])')
     small = page.evaluate("""() => [...document.querySelectorAll('.rv-step:not([hidden]) button:not(.rv-chip), .rv-step:not([hidden]) a, .rv-step:not([hidden]) textarea')]
       .map(e => [e.textContent.trim().slice(0, 24), e.getBoundingClientRect()]).filter(([, r]) => r.width && r.height < 44).map(([t, r]) => `${t} ${r.height}`)""")
     assert small == []
@@ -384,11 +364,7 @@ def test_confirm_dialog_and_suggestion_editor(browser, site):
     page.click("button:has-text('Save suggestions')")
     page.wait_for_url("**notice=suggestions")
     assert page.locator("[data-sugg]").count() == before
-    page.goto("/r/bloom-beauty-studio")
-    page.click('[data-rating="5"]')
-    if page.locator(".rv-more").count():
-        page.click(".rv-more")
-    assert "Gentle hands" in page.inner_text("[data-cards]")
+    assert site.query("SELECT title FROM review_suggestions WHERE business_id = 102 AND title = 'Gentle hands'")
     page.context.close()
 
 

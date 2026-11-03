@@ -73,7 +73,7 @@ export function verifyCsrf(auth: Auth, token: unknown): void {
 export async function ensureBusinessAccess(c: Ctx, auth: Auth, businessId: number): Promise<Business> {
   if (!Number.isInteger(businessId) || businessId < 1) throw new HttpError(404, 'Business not found.');
   if (!auth.isAdmin && !auth.businessIds.includes(businessId)) throw new HttpError(404, 'Business not found.');
-  const business = await first<Business>(c.env.DB, 'SELECT * FROM businesses WHERE id = ?', businessId);
+  const business = await first<Business>(c.env.DB, 'SELECT * FROM businesses WHERE id = ? AND archived_at IS NULL', businessId);
   if (!business) throw new HttpError(404, 'Business not found.');
   return business;
 }

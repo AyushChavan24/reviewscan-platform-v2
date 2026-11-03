@@ -246,6 +246,7 @@ export const BusinessForm: FC<{ csrf: string; business?: Business; values: Parti
             </section>
             <section class="section">
               <div class="intro"><h2><Icon name="power" />Status</h2><p>Inactive pages stop accepting reviews and feedback.</p></div>
+              <div class="field"><label for="monthly_ai_allowance">Monthly AI draft allowance</label><input class="input" id="monthly_ai_allowance" name="monthly_ai_allowance" type="number" min="0" max="10000" step="1" value={v.monthly_ai_allowance ?? 150} {...invalid(errors, 'monthly_ai_allowance')} /><p class="hint">Default 150. Set to 0 to disable AI while keeping manual review writing available.</p>{err('monthly_ai_allowance')}</div>
               <label class="switch"><input type="checkbox" name="active" checked={v.active !== false} /><span class="track"></span><span>Review page is active</span></label>
             </section>
             <div class="form-bar">
@@ -281,7 +282,7 @@ export const swatchCss = () => SWATCHES.map((s) => `.sw-${s.slice(1)}{--sw:${s}}
 
 // ---------------------------------------------------------------- business detail
 
-export const BusinessDetail: FC<{ csrf: string; b: Business; url: string; counts: { total: number; unread: number; failed: number }; owners: User[]; recent: Feedback[]; suggestions: Suggestion[]; errors: Record<string, string>; ownerForm?: { email: string; name: string } }> = (p) => {
+export const BusinessDetail: FC<{ csrf: string; b: Business; url: string; counts: { total: number; unread: number; failed: number }; owners: User[]; recent: Feedback[]; suggestions: Suggestion[]; aiUsage: { used: number; successful: number; failed: number }; errors: Record<string, string>; ownerForm?: { email: string; name: string } }> = (p) => {
   const b = p.b;
   return (
     <>
@@ -305,6 +306,7 @@ export const BusinessDetail: FC<{ csrf: string; b: Business; url: string; counts
         <a class="metric" href={`/app/businesses/${b.id}/feedback?view=unread`}><span class="metric-top"><span class="label">Unread by owner</span><span class="tile"><Icon name="mail-open" /></span></span><span class="value">{p.counts.unread}</span><span class="sub">Not opened yet</span></a>
         <a class={`metric${p.counts.failed ? ' alert-red' : ''}`} href={`/app/businesses/${b.id}/feedback?view=failed`}><span class="metric-top"><span class="label">Email failed</span><span class="tile red"><Icon name="mail-x" /></span></span><span class="value">{p.counts.failed}</span><span class="sub">Owner not notified</span></a>
         <a class="metric" href={`/admin/businesses/${b.id}/suggestions`}><span class="metric-top"><span class="label">Suggestions</span><span class="tile grey"><Icon name="sparkles" /></span></span><span class="value">{p.suggestions.length}</span><span class="sub">Review ideas offered</span></a>
+        <div class="metric"><span class="metric-top"><span class="label">AI drafts this month</span><span class="tile grey"><Icon name="sparkles" /></span></span><span class="value">{p.aiUsage.used} / {b.monthly_ai_allowance}</span><span class="sub">{p.aiUsage.successful} successful · {p.aiUsage.failed} failed</span></div>
       </section>
       <div class="grid-main">
         <div class="stack-lg">
@@ -366,24 +368,24 @@ export const BusinessDetail: FC<{ csrf: string; b: Business; url: string; counts
             </form>
           </section>
           <section class="card">
-            <div class="card-head"><div><h2>Danger zone</h2><p>Deleting removes the business, its suggestions and all its private feedback.</p></div></div>
+            <div class="card-head"><div><h2>Danger zone</h2><p>Archiving disables the public page while retaining recoverable records.</p></div></div>
             <div class="card-body row">
               <form method="post" action={`/admin/businesses/${b.id}/status`} data-confirm={b.active ? `Deactivate ${b.name}? Its review page and QR code stop working until you activate it again.` : undefined} data-confirm-label="Deactivate">
                 <Csrf token={p.csrf} /><input type="hidden" name="active" value={b.active ? '0' : '1'} />
                 <button class="btn btn-secondary" type="submit"><Icon name="power" />{b.active ? 'Deactivate' : 'Activate'}</button>
               </form>
-              <button type="button" class="btn btn-danger" data-open-dialog="delete-dialog"><Icon name="trash-2" />Delete business</button>
+              <button type="button" class="btn btn-danger" data-open-dialog="delete-dialog"><Icon name="archive" />Archive business</button>
             </div>
             <dialog id="delete-dialog" aria-labelledby="delete-title">
               <form method="post" action={`/admin/businesses/${b.id}/delete`}>
                 <Csrf token={p.csrf} />
                 <div class="dialog-body">
                   <span class="dialog-icon"><Icon name="trash-2" size={22} /></span>
-                  <h2 id="delete-title">Delete {b.name}?</h2>
-                  <p class="muted">This permanently deletes the review page, suggestions and <strong>{p.counts.total}</strong> feedback message{p.counts.total === 1 ? '' : 's'}. Printed QR codes stop working. Deactivating is usually the better choice.</p>
+                  <h2 id="delete-title">Archive {b.name}?</h2>
+                  <p class="muted">This disables the review page and printed QR codes, but retains records so an operator can recover them directly in D1.</p>
                   <div class="field"><label for="confirm-slug">Type <strong>{b.slug}</strong> to confirm</label><input class="input" id="confirm-slug" name="confirm" required autocomplete="off" spellcheck={false} data-match={b.slug} /></div>
                 </div>
-                <div class="dialog-actions"><button type="button" class="btn btn-secondary" data-close-dialog>Cancel</button><button class="btn btn-danger-solid" type="submit" data-match-target disabled>Delete permanently</button></div>
+                <div class="dialog-actions"><button type="button" class="btn btn-secondary" data-close-dialog>Cancel</button><button class="btn btn-danger-solid" type="submit" data-match-target disabled>Archive business</button></div>
               </form>
             </dialog>
           </section>

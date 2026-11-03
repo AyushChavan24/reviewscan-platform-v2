@@ -1,5 +1,4 @@
-// ReviewScan on Cloudflare Workers (Free plan compatible).
-// Docs: https://developers.cloudflare.com/workers/wrangler/configuration/
+// ReviewScan production Worker. Secrets are managed with `wrangler secret put`.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "reviewscan",
@@ -9,42 +8,48 @@
   "minify": true,
   "preview_urls": true,
 
-  // CSS, JS, fonts and icons are served straight from Cloudflare's asset store.
-  // Requests that match a file never invoke the Worker (no CPU, no request quota).
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
   },
 
-  // Create with: npx wrangler d1 create reviewscan
-  // then paste the printed database_id below (see CLOUDFLARE_DEPLOYMENT.md, step B).
+  "ai": {
+    "binding": "AI"
+  },
+
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "reviewscan",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "database_id": "028e0a02-584e-4e16-9b5b-0bdc17a82ec2",
       "migrations_dir": "migrations"
     }
   ],
 
-  // Retries transient email failures. Free plan allows 5 cron triggers per account.
-  "triggers": { "crons": ["*/10 * * * *"] },
-
-  // Non-secret settings. Secrets (SECRET_KEY, SETUP_TOKEN, SMTP_PASSWORD, RESEND_API_KEY)
-  // are set with `npx wrangler secret put NAME` or in the dashboard — never here.
-  "vars": {
-    "ENVIRONMENT": "production",
-    "PUBLIC_BASE_URL": "",
-    "EMAIL_PROVIDER": "none",
-    "SMTP_HOST": "smtp.gmail.com",
-    "SMTP_PORT": "587",
-    "SMTP_SECURITY": "starttls",
-    "SMTP_USERNAME": "",
-    "SMTP_FROM": "",
-    "SMTP_FROM_NAME": "ReviewScan",
-    "EMAIL_FROM": "",
-    "PBKDF2_ITERATIONS": "100000"
+  "triggers": {
+    "crons": [
+      "*/10 * * * *"
+    ]
   },
 
-  "observability": { "enabled": true }
+  "vars": {
+    "ENVIRONMENT": "production",
+    "PUBLIC_BASE_URL": "https://reviewscan.reviewscanhq.workers.dev",
+    "EMAIL_PROVIDER": "smtp",
+    "SMTP_HOST": "smtp.gmail.com",
+    "SMTP_PORT": "465",
+    "SMTP_SECURITY": "tls",
+    "SMTP_FROM_NAME": "ReviewScan",
+    "EMAIL_FROM": "",
+    "PBKDF2_ITERATIONS": "100000",
+    "AI_PROVIDER": "workers",
+    "AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "AI_GLOBAL_DAILY_LIMIT": "1000",
+    "AI_IP_HOURLY_LIMIT": "8",
+    "REVIEW_RETENTION_DAYS": "90"
+  },
+
+  "observability": {
+    "enabled": true
+  }
 }

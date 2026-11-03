@@ -5,14 +5,15 @@ import type { AppEnv, Business } from '../types';
 import { HttpError } from '../types';
 import { adminExists, clientIp, createSession } from '../lib/auth';
 import { formTokenAge, hashPassword, keyedHash, passwordProblem, safeEqual, signFormToken } from '../lib/crypto';
-import { all, audit, first, minutesAgo, nowIso, scalar } from '../lib/db';
+import { audit, first, minutesAgo, nowIso, scalar } from '../lib/db';
 import { LANGS, TOPIC_KEYS, pickLang } from '../lib/i18n';
 import { deliverNotification } from '../lib/notify';
-import type { Suggestion } from '../lib/suggestions';
-import { PLACEHOLDER_RE, cleanPhone, cleanText, normalizeEmail, oneLine } from '../lib/validate';
+import { cleanPhone, cleanText, normalizeEmail, oneLine } from '../lib/validate';
 import { PausedPage, PrivacyPage, ReviewPage } from '../ui/review';
 import { SetupPage } from '../ui/pages/auth';
 import type { User } from '../types';
+import { allowedTags, EXPERIENCE_TAGS, categoryKey } from '../lib/experience-tags';
+import { completeUsage, DEFAULT_AI_MODEL, duplicateStatus, generateWithProvider, reserveUsage } from '../lib/ai-reviews';
 
 export const publicRoutes = new Hono<AppEnv>();
 
@@ -40,12 +41,10 @@ publicRoutes.get('/r/:slug', async (c) => {
   const b = await first<Business>(c.env.DB, 'SELECT * FROM businesses WHERE slug = ?', slug);
   if (!b) throw new HttpError(404, 'This review page does not exist. Check the link or scan the code again.');
   if (!b.active) return c.html(<PausedPage b={b} nonce={c.get('nonce')} />, 404);
-  const suggestions = (await all<Suggestion>(c.env.DB, 'SELECT title, category, text FROM review_suggestions WHERE business_id = ? ORDER BY position, id', b.id))
-    .filter((s) => !PLACEHOLDER_RE.test(s.text));
   const lang = pickLang(getCookie(c, 'rs_lang'), c.req.header('accept-language'));
   const token = await signFormToken(c.get('settings').secretKey, `feedback:${b.slug}`);
   c.header('Cache-Control', 'no-store');
-  return c.html(<ReviewPage b={b} suggestions={suggestions} lang={lang} nonce={c.get('nonce')} formToken={token} />);
+  return c.html(<ReviewPage b={b} tagGroups={EXPERIENCE_TAGS[categoryKey(b.industry)]} lang={lang} nonce={c.get('nonce')} formToken={token} />);
 });
 
 publicRoutes.post('/api/lang', async (c) => {
@@ -53,6 +52,72 @@ publicRoutes.post('/api/lang', async (c) => {
   const lang = body.lang && body.lang in LANGS ? body.lang : 'en';
   setCookie(c, 'rs_lang', lang, { path: '/', maxAge: 31536000, sameSite: 'Lax', secure: c.get('settings').publicBaseUrl.startsWith('https://') });
   return c.json({ ok: true, lang });
+});
+
+interface GenerateBody {
+  rating?: unknown;
+  tags?: unknown;
+  comments?: unknown;
+  length?: unknown;
+  regenerate?: unknown;
+  token?: unknown;
+}
+
+publicRoutes.post('/api/r/:slug/generate', async (c) => {
+  const settings = c.get('settings');
+  const slug = c.req.param('slug').toLowerCase().slice(0, 80);
+  const b = await first<Business>(c.env.DB, 'SELECT * FROM businesses WHERE slug = ? AND active = 1 AND archived_at IS NULL', slug);
+  if (!b) throw new HttpError(404, 'This business is not accepting reviews right now.');
+  const contentLength = Number(c.req.header('content-length') || 0);
+  if (contentLength > 16_384) throw new HttpError(413, 'That request is too large.');
+  const body = await c.req.json<GenerateBody>().catch(() => null);
+  if (!body || typeof body !== 'object') throw new HttpError(400, 'Send the review details again.');
+  const age = await formTokenAge(settings.secretKey, `feedback:${b.slug}`, String(body.token ?? ''));
+  if (age === null || age > 86400) throw new HttpError(400, 'This page expired. Reload it and try again.');
+
+  const rating = Number(body.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new HttpError(422, 'Choose a star rating from 1 to 5.');
+  const tags = Array.isArray(body.tags) ? [...new Set(body.tags.map((v) => oneLine(v, 80)).filter(Boolean))].slice(0, 10) : [];
+  const permitted = allowedTags(b.industry);
+  if (tags.some((tag) => !permitted.has(tag))) throw new HttpError(422, 'One of the selected details is not available for this business.');
+  const comments = cleanText(body.comments, 600);
+  if (tags.length < 2 && comments.length < 12) throw new HttpError(422, 'Select at least two details, or add a short comment about your experience.');
+  const length = body.length === 'medium' ? 'medium' : 'short';
+  const regeneration = body.regenerate === true;
+  const model = c.env.AI_MODEL || DEFAULT_AI_MODEL;
+  const ipHash = await keyedHash(settings.secretKey, `ai:${clientIp(c)}`);
+  const usageId = await reserveUsage(c.env.DB, b, ipHash, regeneration, model, settings);
+  if (!usageId) throw new HttpError(429, 'Review generation is temporarily at capacity. You can still write your own review and open Google.');
+
+  let best = '';
+  let bestDuplicate = true;
+  let used: number | null = null;
+  let attempts = 0;
+  try {
+    for (let variation = 0; variation < 2; variation++) {
+      attempts++;
+      const generated = await generateWithProvider(c.env, b, { rating, tags, comments, length, variation: regeneration ? variation + 2 : variation }, model);
+      used = generated.usageUnits ?? used;
+      const duplicate = await duplicateStatus(c.env.DB, b.id, generated.text, settings.reviewRetentionDays);
+      if (!best || duplicate.similarity < 0.82) best = generated.text;
+      bestDuplicate = duplicate.duplicate;
+      if (!duplicate.duplicate || variation === 1) {
+        await c.env.DB.batch([
+          c.env.DB.prepare(`INSERT INTO review_drafts (business_id, normalized_hash, fingerprint, model_identifier, metadata, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)`).bind(b.id, duplicate.hash, duplicate.fingerprint, model, JSON.stringify({ rating, length, tags: tags.length, duplicate: duplicate.duplicate }), nowIso()),
+          c.env.DB.prepare("DELETE FROM review_drafts WHERE created_at < ?").bind(nowIso(-settings.reviewRetentionDays * 86400_000)),
+        ]);
+        break;
+      }
+    }
+    await completeUsage(c.env.DB, usageId, 'success', attempts, used);
+    return c.json({ review: best, duplicateFallback: bestDuplicate, model });
+  } catch (error) {
+    const code = String((error as Error)?.message || 'AI_ERROR').slice(0, 40);
+    await completeUsage(c.env.DB, usageId, 'failed', attempts, used, code);
+    console.warn(JSON.stringify({ event: 'ai_generation_failed', business: b.id, code }));
+    throw new HttpError(503, 'The writing assistant is unavailable right now. Your selections are safe; please try again or write your own review.');
+  }
 });
 
 interface FeedbackBody {

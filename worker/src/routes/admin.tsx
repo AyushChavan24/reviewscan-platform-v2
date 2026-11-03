@@ -43,16 +43,16 @@ adminRoutes.get('/admin', async (c) => {
   const s = c.get('settings');
   const [m, recentFeedback, recentBusinesses, activity] = await Promise.all([
     first<Record<string, number>>(db, `SELECT
-        (SELECT COUNT(*) FROM businesses) AS businesses,
-        (SELECT COUNT(*) FROM businesses WHERE active = 1) AS active,
+        (SELECT COUNT(*) FROM businesses WHERE archived_at IS NULL) AS businesses,
+        (SELECT COUNT(*) FROM businesses WHERE active = 1 AND archived_at IS NULL) AS active,
         (SELECT COUNT(*) FROM feedback) AS feedback,
         (SELECT COUNT(*) FROM feedback WHERE created_at >= ?) AS week,
         (SELECT COUNT(*) FROM feedback WHERE email_status IN ('pending','sending')) AS pending,
         (SELECT COUNT(*) FROM feedback WHERE email_status = 'failed') AS failed,
-        (SELECT COUNT(*) FROM businesses WHERE google_review_url = '') AS no_google,
-        (SELECT COUNT(*) FROM businesses WHERE owner_email = '') AS no_email`, nowIso(-7 * 86400_000)),
+        (SELECT COUNT(*) FROM businesses WHERE google_review_url = '' AND archived_at IS NULL) AS no_google,
+        (SELECT COUNT(*) FROM businesses WHERE owner_email = '' AND archived_at IS NULL) AS no_email`, nowIso(-7 * 86400_000)),
     all<Feedback>(db, `${FEEDBACK_WITH_BUSINESS} ORDER BY f.created_at DESC, f.id DESC LIMIT 6`),
-    all<Business & { feedback_count: number }>(db, `SELECT b.*, (SELECT COUNT(*) FROM feedback f WHERE f.business_id = b.id) AS feedback_count FROM businesses b ORDER BY b.created_at DESC, b.id DESC LIMIT 5`),
+    all<Business & { feedback_count: number }>(db, `SELECT b.*, (SELECT COUNT(*) FROM feedback f WHERE f.business_id = b.id) AS feedback_count FROM businesses b WHERE b.archived_at IS NULL ORDER BY b.created_at DESC, b.id DESC LIMIT 5`),
     all<AuditEntry>(db, 'SELECT * FROM audit_logs ORDER BY created_at DESC, id DESC LIMIT 5'),
   ]);
   const metrics = {
@@ -77,7 +77,7 @@ adminRoutes.get('/admin/businesses', async (c) => {
   const q = (c.req.query('q') || '').trim().slice(0, 80);
   const status = ['active', 'inactive'].includes(c.req.query('status') || '') ? c.req.query('status')! : 'all';
   const filter = ['no-google', 'no-email'].includes(c.req.query('filter') || '') ? c.req.query('filter')! : '';
-  const where: string[] = [];
+  const where: string[] = ['b.archived_at IS NULL'];
   const params: unknown[] = [];
   if (q) {
     where.push(`(lower(b.name) LIKE ? ESCAPE '\\' OR b.slug LIKE ? ESCAPE '\\' OR lower(b.owner_email) LIKE ? ESCAPE '\\')`);
@@ -85,7 +85,7 @@ adminRoutes.get('/admin/businesses', async (c) => {
   }
   if (filter === 'no-google') where.push("b.google_review_url = ''");
   if (filter === 'no-email') where.push("b.owner_email = ''");
-  const base = where.length ? ` WHERE ${where.join(' AND ')}` : '';
+  const base = ` WHERE ${where.join(' AND ')}`;
   const statusClause = status === 'all' ? '' : `${base ? ' AND' : ' WHERE'} b.active = ${status === 'active' ? 1 : 0}`;
   const pg = await paginate<Business & { feedback_count: number; unread_count: number; failed_count: number }>(
     c.env.DB,
@@ -124,7 +124,7 @@ const formHead = (c: Ctx, accent: string) => (
 adminRoutes.get('/admin/businesses/new', (c) => {
   const auth = requireAdmin(c);
   return page(c, auth, { title: 'Add business', nav: 'businesses', crumbs: crumb([['Businesses', '/admin/businesses'], ['Add business']]), head: formHead(c, '#5036F5') },
-    <BusinessForm csrf={auth.csrf} values={{ accent: '#5036F5', industry: 'general', active: true }} errors={{}} />);
+    <BusinessForm csrf={auth.csrf} values={{ accent: '#5036F5', industry: 'general', active: true, monthly_ai_allowance: 150 }} errors={{}} />);
 });
 
 adminRoutes.post('/admin/businesses/new', async (c) => {
@@ -139,9 +139,9 @@ adminRoutes.post('/admin/businesses/new', async (c) => {
   const v = parsed.values;
   const now = nowIso();
   const created = await first<Business>(c.env.DB,
-    `INSERT INTO businesses (slug, name, industry, location, website, google_review_url, owner_email, logo_url, accent, welcome_message, active, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-    v.slug, v.name, v.industry, v.location, v.website, v.google_review_url, v.owner_email, v.logo_url, v.accent, v.welcome_message, v.active ? 1 : 0, now, now);
+    `INSERT INTO businesses (slug, name, industry, location, website, google_review_url, owner_email, logo_url, accent, welcome_message, active, monthly_ai_allowance, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+    v.slug, v.name, v.industry, v.location, v.website, v.google_review_url, v.owner_email, v.logo_url, v.accent, v.welcome_message, v.active ? 1 : 0, v.monthly_ai_allowance, now, now);
   if (!created) throw new HttpError(500, 'The business could not be saved.');
   await c.env.DB.batch([
     ...replaceSuggestionStatements(c.env.DB, created.id, defaultSuggestions(v.industry, v.name), now),
@@ -151,18 +151,19 @@ adminRoutes.post('/admin/businesses/new', async (c) => {
 });
 
 async function detailPage(c: Ctx, auth: Auth, b: Business, errors: Record<string, string> = {}, ownerForm?: { email: string; name: string }, status = 200) {
-  const [counts, owners, recent, suggestions] = await Promise.all([
+  const [counts, owners, recent, suggestions, aiUsage] = await Promise.all([
     first<{ total: number; unread: number; failed: number }>(c.env.DB,
       `SELECT COUNT(*) AS total, SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread, SUM(CASE WHEN email_status = 'failed' THEN 1 ELSE 0 END) AS failed FROM feedback WHERE business_id = ?`, b.id),
     all<User>(c.env.DB, 'SELECT u.* FROM users u JOIN business_members m ON m.user_id = u.id WHERE m.business_id = ? ORDER BY u.email', b.id),
     all<Feedback>(c.env.DB, 'SELECT * FROM feedback WHERE business_id = ? ORDER BY created_at DESC, id DESC LIMIT 5', b.id),
     all<Suggestion>(c.env.DB, 'SELECT title, category, text FROM review_suggestions WHERE business_id = ? ORDER BY position, id', b.id),
+    first<{ used: number; successful: number; failed: number }>(c.env.DB, `SELECT COUNT(*) AS used, SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS successful, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed FROM ai_usage WHERE business_id = ? AND created_at >= ?`, b.id, `${nowIso().slice(0, 7)}-01 00:00:00`),
   ]);
   return page(c, auth, {
     title: b.name, nav: 'businesses', crumbs: crumb([['Businesses', '/admin/businesses'], [b.name]]),
     head: <BrandStyles nonce={c.get('nonce')} items={[b]} />,
   }, <BusinessDetail csrf={auth.csrf} b={b} url={reviewUrl(c, b)} counts={{ total: counts?.total ?? 0, unread: counts?.unread ?? 0, failed: counts?.failed ?? 0 }}
-    owners={owners} recent={recent} suggestions={suggestions} errors={errors} ownerForm={ownerForm} />, status);
+    owners={owners} recent={recent} suggestions={suggestions} aiUsage={{ used: aiUsage?.used ?? 0, successful: aiUsage?.successful ?? 0, failed: aiUsage?.failed ?? 0 }} errors={errors} ownerForm={ownerForm} />, status);
 }
 
 adminRoutes.get('/admin/businesses/:id', async (c) => {
@@ -187,11 +188,11 @@ adminRoutes.post('/admin/businesses/:id/edit', async (c) => {
       <BusinessForm csrf={auth.csrf} business={b} values={parsed.values} errors={parsed.errors} />, 422);
   }
   const v = parsed.values;
-  const changed = (['name', 'industry', 'location', 'website', 'google_review_url', 'owner_email', 'logo_url', 'accent', 'welcome_message'] as const).filter((k) => b[k] !== v[k]);
+  const changed = (['name', 'industry', 'location', 'website', 'google_review_url', 'owner_email', 'logo_url', 'accent', 'welcome_message', 'monthly_ai_allowance'] as const).filter((k) => b[k] !== v[k]);
   if (Boolean(b.active) !== v.active) changed.push('active' as never);
   await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE businesses SET name = ?, industry = ?, location = ?, website = ?, google_review_url = ?, owner_email = ?, logo_url = ?, accent = ?, welcome_message = ?, active = ?, updated_at = ? WHERE id = ?`)
-      .bind(v.name, v.industry, v.location, v.website, v.google_review_url, v.owner_email, v.logo_url, v.accent, v.welcome_message, v.active ? 1 : 0, nowIso(), b.id),
+    c.env.DB.prepare(`UPDATE businesses SET name = ?, industry = ?, location = ?, website = ?, google_review_url = ?, owner_email = ?, logo_url = ?, accent = ?, welcome_message = ?, active = ?, monthly_ai_allowance = ?, updated_at = ? WHERE id = ?`)
+      .bind(v.name, v.industry, v.location, v.website, v.google_review_url, v.owner_email, v.logo_url, v.accent, v.welcome_message, v.active ? 1 : 0, v.monthly_ai_allowance, nowIso(), b.id),
     ...(changed.length ? [audit(c.env.DB, auth.user, 'business.updated', 'business', b.id, changed.join(', '))] : []),
   ]);
   return c.redirect(`/admin/businesses/${b.id}?notice=saved`, 303);
@@ -217,8 +218,8 @@ adminRoutes.post('/admin/businesses/:id/delete', async (c) => {
   const form = await formBody(c, auth);
   if (one(form.confirm).trim() !== b.slug) throw new HttpError(400, 'Type the business address exactly to confirm deletion.');
   await c.env.DB.batch([
-    audit(c.env.DB, auth.user, 'business.deleted', 'business', b.id, b.slug),
-    c.env.DB.prepare('DELETE FROM businesses WHERE id = ?').bind(b.id),
+    audit(c.env.DB, auth.user, 'business.archived', 'business', b.id, b.slug),
+    c.env.DB.prepare('UPDATE businesses SET active = 0, archived_at = ?, updated_at = ? WHERE id = ?').bind(nowIso(), nowIso(), b.id),
   ]);
   return c.redirect('/admin/businesses?notice=deleted', 303);
 });
@@ -375,7 +376,7 @@ adminRoutes.post('/admin/feedback/:id/delete', async (c) => {
 adminRoutes.get('/admin/qr', async (c) => {
   const auth = requireAdmin(c);
   const q = (c.req.query('q') || '').trim().slice(0, 80);
-  const clause = q ? ` WHERE lower(name) LIKE ? ESCAPE '\\' OR slug LIKE ? ESCAPE '\\'` : '';
+  const clause = q ? ` WHERE archived_at IS NULL AND (lower(name) LIKE ? ESCAPE '\\' OR slug LIKE ? ESCAPE '\\')` : ' WHERE archived_at IS NULL';
   const params = q ? [likeTerm(q), likeTerm(q)] : [];
   const pg = await paginate<Business>(c.env.DB, `SELECT * FROM businesses${clause} ORDER BY name COLLATE NOCASE`, `SELECT COUNT(*) FROM businesses${clause}`, params, Number(c.req.query('page')) || 1, 12);
   const s = c.get('settings');

@@ -18,6 +18,7 @@ export interface BusinessValues {
   accent: string;
   welcome_message: string;
   active: boolean;
+  monthly_ai_allowance: number;
 }
 
 export async function slugTaken(db: D1Database, slug: string, excludeId = 0): Promise<boolean> {
@@ -50,6 +51,7 @@ export async function parseBusinessForm(db: D1Database, form: Record<string, unk
     accent: get('accent') || '#5036F5',
     welcome_message: oneLine(get('welcome_message'), 400),
     active: ['on', 'true', '1'].includes(get('active')),
+    monthly_ai_allowance: Number.parseInt(get('monthly_ai_allowance') || '150', 10),
   };
   const e: Record<string, string> = {};
   if (v.name.length < 2 || v.name.length > 120) e.name = 'Enter the business name (2–120 characters).';
@@ -76,5 +78,8 @@ export async function parseBusinessForm(db: D1Database, form: Record<string, unk
   else v.accent = v.accent.toUpperCase();
   if (!(v.industry in INDUSTRIES)) e.industry = 'Choose an industry from the list.';
   if (v.welcome_message.length > 200) e.welcome_message = 'Keep the welcome message under 200 characters.';
+  if (!Number.isInteger(v.monthly_ai_allowance) || v.monthly_ai_allowance < 0 || v.monthly_ai_allowance > 10000) {
+    e.monthly_ai_allowance = 'Enter a monthly AI allowance from 0 to 10,000.';
+  }
   return { values: v, errors: e, ok: Object.keys(e).length === 0 };
 }

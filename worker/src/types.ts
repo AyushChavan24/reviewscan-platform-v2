@@ -16,6 +16,8 @@ export interface Business {
   active: number;
   created_at: string;
   updated_at: string;
+  monthly_ai_allowance: number;
+  archived_at: string | null;
 }
 
 export interface User {

@@ -7,6 +7,7 @@ export const INDUSTRIES: Record<string, string> = {
   digital_marketing: 'Digital marketing',
   restaurant: 'Restaurant & café',
   beauty: 'Beauty & wellness',
+  hotel: 'Hotel & hospitality',
   retail: 'Retail & shop',
   services: 'Professional services',
 };

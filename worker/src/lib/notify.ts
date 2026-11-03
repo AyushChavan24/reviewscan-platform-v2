@@ -32,15 +32,17 @@ export class ProviderError extends Error {
 export function classifySmtp(e: unknown): DeliveryError {
   if (e instanceof SmtpError) {
     const code = e.code;
-    if (e.stage === 'auth' || code === 534 || code === 535) {
+    const stage = e.stage;
+    const suffix = code ? ` (SMTP ${code})` : '';
+    if (stage === 'SMTP_AUTH' || code === 534 || code === 535) {
       return { message: `SMTP sign-in was rejected${code ? ` (status ${code})` : ''}. Check SMTP_USERNAME and the app password.`, permanent: true };
     }
-    if (e.stage === 'recipient' && code && code >= 500) return { message: 'The mail server refused the owner email address.', permanent: true };
-    if (e.stage === 'sender' && code && code >= 500) return { message: 'The mail server refused the SMTP_FROM sender address.', permanent: true };
+    if (stage === 'RCPT_TO' && code && code >= 500) return { message: `SMTP RCPT_TO rejected the owner email${suffix}.`, permanent: true };
+    if (stage === 'MAIL_FROM' && code && code >= 500) return { message: `SMTP MAIL_FROM rejected SMTP_FROM${suffix}.`, permanent: true };
     if (code && code >= 500) return { message: `The mail server rejected the message (status ${code}).`, permanent: true };
     if (code && code >= 400) return { message: `The mail server is temporarily unavailable (status ${code}).`, permanent: false };
-    if (e.message === 'Timed out') return { message: 'Timed out talking to the mail server.', permanent: false };
-    return { message: `Could not reach the mail server (${e.stage}).`, permanent: false };
+    if (e.message === 'Timed out') return { message: `SMTP ${stage} timed out${suffix}.`, permanent: false };
+    return { message: `SMTP ${stage} failed${suffix}.`, permanent: false };
   }
   const text = String((e as Error)?.message || e);
   if (/port 25|prohibited|not allowed/i.test(text)) return { message: 'This host does not allow outbound connections to that mail port.', permanent: true };
@@ -70,7 +72,7 @@ export async function sendEmail(env: Env, s: Settings, msg: MailMessage): Promis
       {
         host: env.SMTP_HOST || '',
         port: Number(env.SMTP_PORT || 587),
-        security: (['tls', 'off'].includes(env.SMTP_SECURITY || '') ? env.SMTP_SECURITY : 'starttls') as 'starttls' | 'tls' | 'off',
+        security: (['tls', 'off', 'starttls'].includes(env.SMTP_SECURITY || '') ? env.SMTP_SECURITY : 'starttls') as 'starttls' | 'tls' | 'off',
         username: env.SMTP_USERNAME || '',
         password: env.SMTP_PASSWORD || '',
         from: env.SMTP_FROM || '',

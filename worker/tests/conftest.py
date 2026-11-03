@@ -101,6 +101,7 @@ def _launch(seed_sql: Path | None = None):
         "SMTP_PASSWORD=fake-app-password-for-tests", "SMTP_FROM=sender@example.com",
         "FEEDBACK_MIN_SECONDS=0", f"FEEDBACK_RATE_LIMIT={50 if seed_sql else 5}", f"LOGIN_RATE_LIMIT={50 if seed_sql else 5}",
         "NOTIFICATION_INLINE_ATTEMPTS=2",
+        "AI_PROVIDER=mock", "AI_GLOBAL_DAILY_LIMIT=1000", "AI_IP_HOURLY_LIMIT=50",
     ]) + "\n")
     run = lambda *a: subprocess.run([NPX, "wrangler", *a], cwd=WORKER, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
     migrated = run("d1", "migrations", "apply", "DB", "--local", "--persist-to", str(persist))

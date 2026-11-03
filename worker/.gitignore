@@ -1,6 +1,7 @@
 node_modules/
 .wrangler/
 dist/
+dist-*/
 .dev.vars
 .dev.vars.*
 !.dev.vars.example

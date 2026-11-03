@@ -2,6 +2,7 @@
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  AI?: Ai;
 
   ENVIRONMENT?: string;
   PUBLIC_BASE_URL?: string;
@@ -30,6 +31,11 @@ export interface Env {
   LOGIN_WINDOW_MINUTES?: string;
   NOTIFICATION_MAX_ATTEMPTS?: string;
   NOTIFICATION_INLINE_ATTEMPTS?: string;
+  AI_PROVIDER?: string; // workers | mock (mock is for automated tests only)
+  AI_MODEL?: string;
+  AI_GLOBAL_DAILY_LIMIT?: string;
+  AI_IP_HOURLY_LIMIT?: string;
+  REVIEW_RETENTION_DAYS?: string;
 }
 
 export interface Settings {
@@ -46,6 +52,9 @@ export interface Settings {
   loginWindowMinutes: number;
   notificationMaxAttempts: number;
   notificationInlineAttempts: number;
+  aiGlobalDailyLimit: number;
+  aiIpHourlyLimit: number;
+  reviewRetentionDays: number;
   emailProvider: 'none' | 'smtp' | 'resend';
   emailConfigured: boolean;
   problems: string[];
@@ -101,6 +110,9 @@ export function settingsFor(env: Env, origin: string): Settings {
     loginWindowMinutes: int(env.LOGIN_WINDOW_MINUTES, 15, 1),
     notificationMaxAttempts: int(env.NOTIFICATION_MAX_ATTEMPTS, 6, 1, 20),
     notificationInlineAttempts: int(env.NOTIFICATION_INLINE_ATTEMPTS, 2, 1, 5),
+    aiGlobalDailyLimit: int(env.AI_GLOBAL_DAILY_LIMIT, 1000, 1, 100_000),
+    aiIpHourlyLimit: int(env.AI_IP_HOURLY_LIMIT, 8, 1, 100),
+    reviewRetentionDays: int(env.REVIEW_RETENTION_DAYS, 90, 1, 365),
     emailProvider,
     emailConfigured,
     problems,

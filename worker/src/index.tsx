@@ -13,6 +13,7 @@ import { authRoutes } from './routes/auth';
 import { ownerRoutes } from './routes/owner';
 import { publicRoutes } from './routes/public';
 import { ConfigErrorPage, ErrorPage } from './ui/pages/auth';
+import { nowIso } from './lib/db';
 
 const app = new Hono<AppEnv>();
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -80,8 +81,14 @@ app.onError((err, c) => {
 export default {
   fetch: app.fetch,
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(sweepNotifications(env).then((n) => {
+    ctx.waitUntil((async () => {
+      const n = await sweepNotifications(env);
+      const retention = Math.min(365, Math.max(1, Number.parseInt(env.REVIEW_RETENTION_DAYS || '90', 10) || 90));
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM review_drafts WHERE created_at < ?').bind(nowIso(-retention * 86400_000)),
+        env.DB.prepare("UPDATE ai_usage SET status = 'failed', error_code = 'RESERVATION_EXPIRED', completed_at = ? WHERE status = 'reserved' AND created_at < ?").bind(nowIso(), nowIso(-30 * 60_000)),
+      ]);
       if (n) console.log(JSON.stringify({ event: 'notification_sweep', processed: n }));
-    }));
+    })());
   },
 } satisfies ExportedHandler<Env>;

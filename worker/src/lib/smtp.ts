@@ -31,6 +31,9 @@ export class SmtpError extends Error {
   }
 }
 
+/** Stages are deliberately safe to persist in D1 or show in the owner UI. */
+export type SmtpStage = 'DNS_CONNECT' | 'SMTP_GREETING' | 'TLS_NEGOTIATION' | 'SMTP_AUTH' | 'MAIL_FROM' | 'RCPT_TO' | 'DATA' | 'SERVER_ACCEPTANCE';
+
 const enc = new TextEncoder();
 
 function b64(text: string): string {
@@ -49,8 +52,10 @@ export function encodeHeader(value: string): string {
   return /^[\x20-\x7e]*$/.test(clean) ? clean : `=?UTF-8?B?${b64(clean)}?=`;
 }
 
-function addr(email: string): string {
-  if (!/^[^\s<>@]+@[^\s<>@]+$/.test(email)) throw new SmtpError('message', null, 'Invalid address');
+function addr(email: string, stage: SmtpStage = 'MAIL_FROM'): string {
+  // SMTP_FROM is an envelope address, not a display address such as
+  // "ReviewScan <alerts@example.com>". Display names belong in SMTP_FROM_NAME.
+  if (!/^[^\s<>@]+@[^\s<>@]+$/.test(email)) throw new SmtpError(stage, null, 'Invalid envelope address');
   return `<${email}>`;
 }
 
@@ -59,8 +64,8 @@ export function buildMime(cfg: SmtpConfig, msg: MailMessage, now = new Date()): 
   const domain = cfg.from.split('@')[1] || 'reviewscan.local';
   const headers = [
     `From: ${encodeHeader(cfg.fromName ? `"${cfg.fromName.replace(/"/g, '')}"` : '')} ${addr(cfg.from)}`.trim(),
-    `To: ${addr(msg.to)}`,
-    ...(msg.replyTo ? [`Reply-To: ${addr(msg.replyTo)}`] : []),
+    `To: ${addr(msg.to, 'RCPT_TO')}`,
+    ...(msg.replyTo ? [`Reply-To: ${addr(msg.replyTo, 'DATA')}`] : []),
     `Subject: ${encodeHeader(msg.subject)}`,
     `Date: ${now.toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${crypto.randomUUID()}@${domain}>`,
@@ -98,15 +103,20 @@ class Conn {
     ]).finally(() => clearTimeout(timer));
   }
 
-  async read(stage: string): Promise<{ code: number; text: string }> {
+  async read(stage: SmtpStage): Promise<{ code: number; text: string }> {
     const lines: string[] = [];
+    let replyCode: string | null = null;
     for (;;) {
       let idx: number;
       while ((idx = this.buffer.indexOf('\r\n')) >= 0) {
         const line = this.buffer.slice(0, idx);
         this.buffer = this.buffer.slice(idx + 2);
         lines.push(line);
-        if (/^\d{3} /.test(line) || /^\d{3}$/.test(line)) {
+        const match = /^(\d{3})([ -])/.exec(line);
+        if (!match) throw new SmtpError(stage, null, 'Malformed SMTP reply');
+        replyCode ??= match[1];
+        if (match[1] !== replyCode) throw new SmtpError(stage, Number(match[1]), 'Inconsistent SMTP multiline reply');
+        if (match[2] === ' ') {
           return { code: Number(line.slice(0, 3)), text: lines.join('\n') };
         }
       }
@@ -116,11 +126,11 @@ class Conn {
     }
   }
 
-  async send(line: string, stage: string): Promise<void> {
+  async send(line: string, stage: SmtpStage): Promise<void> {
     await this.withTimeout(this.writer.write(enc.encode(line)), stage);
   }
 
-  async command(line: string, expect: number[], stage: string): Promise<{ code: number; text: string }> {
+  async command(line: string, expect: number[], stage: SmtpStage): Promise<{ code: number; text: string }> {
     await this.send(`${line}\r\n`, stage);
     const res = await this.read(stage);
     if (!expect.includes(res.code)) throw new SmtpError(stage, res.code, `Unexpected reply ${res.code}`);
@@ -129,43 +139,54 @@ class Conn {
 }
 
 export async function sendSmtp(cfg: SmtpConfig, msg: MailMessage): Promise<void> {
+  // Validate local inputs before opening a socket. This prevents a malformed
+  // SMTP_FROM from masquerading as a Gmail connectivity problem.
+  addr(cfg.from, 'MAIL_FROM');
+  addr(msg.to, 'RCPT_TO');
+  if (msg.replyTo) addr(msg.replyTo, 'DATA');
   const secureTransport = cfg.security === 'tls' ? 'on' : cfg.security === 'starttls' ? 'starttls' : 'off';
   let socket: Socket;
   try {
     socket = connect({ hostname: cfg.host, port: cfg.port }, { secureTransport, allowHalfOpen: false });
   } catch (e) {
-    throw new SmtpError('connect', null, (e as Error).message || 'connect failed');
+    throw new SmtpError('DNS_CONNECT', null, (e as Error).message || 'connect failed');
   }
   let conn = new Conn(socket, cfg.timeoutMs);
   try {
-    const greeting = await conn.read('connect');
-    if (greeting.code !== 220) throw new SmtpError('connect', greeting.code, 'Bad greeting');
-    let ehlo = await conn.command('EHLO reviewscan.workers.dev', [250], 'ehlo');
+    // With implicit TLS the first read is also the TLS handshake boundary.
+    const initialStage: SmtpStage = cfg.security === 'tls' ? 'TLS_NEGOTIATION' : 'SMTP_GREETING';
+    const greeting = await conn.read(initialStage);
+    if (greeting.code !== 220) throw new SmtpError(initialStage, greeting.code, 'Bad greeting');
+    let ehlo = await conn.command('EHLO reviewscan.workers.dev', [250], initialStage);
     if (cfg.security === 'starttls') {
-      await conn.command('STARTTLS', [220], 'starttls');
+      await conn.command('STARTTLS', [220], 'TLS_NEGOTIATION');
       conn.release();
-      socket = socket.startTls();
+      try {
+        socket = socket.startTls();
+      } catch (e) {
+        throw new SmtpError('TLS_NEGOTIATION', null, (e as Error).message || 'TLS upgrade failed');
+      }
       conn = new Conn(socket, cfg.timeoutMs);
-      ehlo = await conn.command('EHLO reviewscan.workers.dev', [250], 'ehlo');
+      ehlo = await conn.command('EHLO reviewscan.workers.dev', [250], 'TLS_NEGOTIATION');
     }
     if (cfg.username) {
       if (/AUTH[ =][^\n]*PLAIN/i.test(ehlo.text) || !/AUTH[ =][^\n]*LOGIN/i.test(ehlo.text)) {
-        await conn.command(`AUTH PLAIN ${b64(`\u0000${cfg.username}\u0000${cfg.password}`)}`, [235], 'auth');
+        await conn.command(`AUTH PLAIN ${b64(`\u0000${cfg.username}\u0000${cfg.password}`)}`, [235], 'SMTP_AUTH');
       } else {
-        await conn.command('AUTH LOGIN', [334], 'auth');
-        await conn.command(b64(cfg.username), [334], 'auth');
-        await conn.command(b64(cfg.password), [235], 'auth');
+        await conn.command('AUTH LOGIN', [334], 'SMTP_AUTH');
+        await conn.command(b64(cfg.username), [334], 'SMTP_AUTH');
+        await conn.command(b64(cfg.password), [235], 'SMTP_AUTH');
       }
     }
-    await conn.command(`MAIL FROM:${addr(cfg.from)}`, [250], 'sender');
-    await conn.command(`RCPT TO:${addr(msg.to)}`, [250, 251], 'recipient');
-    await conn.command('DATA', [354], 'data');
+    await conn.command(`MAIL FROM:${addr(cfg.from, 'MAIL_FROM')}`, [250], 'MAIL_FROM');
+    await conn.command(`RCPT TO:${addr(msg.to, 'RCPT_TO')}`, [250, 251], 'RCPT_TO');
+    await conn.command('DATA', [354], 'DATA');
     const body = buildMime(cfg, msg).replace(/(^|\r\n)\./g, '$1..');
-    await conn.send(`${body}\r\n.\r\n`, 'data');
-    const accepted = await conn.read('data');
-    if (accepted.code !== 250) throw new SmtpError('data', accepted.code, `Message not accepted (${accepted.code})`);
+    await conn.send(`${body}\r\n.\r\n`, 'SERVER_ACCEPTANCE');
+    const accepted = await conn.read('SERVER_ACCEPTANCE');
+    if (accepted.code !== 250) throw new SmtpError('SERVER_ACCEPTANCE', accepted.code, `Message not accepted (${accepted.code})`);
     try {
-      await conn.command('QUIT', [221], 'quit');
+      await conn.command('QUIT', [221], 'SERVER_ACCEPTANCE');
     } catch {
       /* the message is already accepted */
     }
