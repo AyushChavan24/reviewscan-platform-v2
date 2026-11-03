@@ -68,15 +68,25 @@ export async function generateWithProvider(env: Env, b: Business, input: ReviewI
   if (!env.AI) throw new Error('AI_BINDING_MISSING');
   const request = env.AI.run(model as keyof AiModels, {
     messages: promptFor(b, input),
-    max_tokens: input.length === 'short' ? 180 : 300,
+    max_completion_tokens: input.length === 'short' ? 180 : 300,
     temperature: 0.75,
     chat_template_kwargs: { enable_thinking: false },
   } as never);
   const response = await Promise.race([
     request,
     new Promise<never>((_, reject) => setTimeout(() => reject(new Error('AI_TIMEOUT')), 18_000)),
-  ]) as unknown as { response?: string; result?: { response?: string }; usage?: { total_tokens?: number } };
-  const text = cleanModelText(response?.response || response?.result?.response || '', input.length);
+  ]) as unknown as {
+    response?: string;
+    result?: { response?: string };
+    choices?: { message?: { content?: string }; text?: string }[];
+    usage?: { total_tokens?: number };
+  };
+  // New chat-completion models return OpenAI-compatible `choices`; older Workers AI
+  // text-generation models used `response`. Accept both documented contracts.
+  const text = cleanModelText(
+    response?.choices?.[0]?.message?.content || response?.choices?.[0]?.text || response?.response || response?.result?.response || '',
+    input.length,
+  );
   if (text.length < 20) throw new Error('AI_EMPTY');
   return { text, usageUnits: response?.usage?.total_tokens ?? null };
 }
