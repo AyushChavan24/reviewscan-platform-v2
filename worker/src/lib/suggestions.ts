@@ -16,9 +16,9 @@ export const INDUSTRIES: Record<string, string> = {
 export const HEALTHCARE_BUSINESS_TYPES: Record<string, string> = {
   skin_hair_clinic: 'Skin & Hair Clinic',
   hair_transplant_clinic: 'Hair Transplant Clinic',
+  dermatology_clinic: 'Dermatology Clinic',
   dental_clinic: 'Dental Clinic',
   general_medical_clinic: 'General Medical Clinic',
-  dermatology_clinic: 'Dermatology Clinic',
   other_healthcare_service: 'Other Healthcare Service',
 };
 

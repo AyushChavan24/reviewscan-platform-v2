@@ -160,6 +160,7 @@ def test_edit_keeps_slug_permanent(server, admin):
 
 def test_healthcare_business_type_tags_edit_and_grounded_generation(server, admin):
     form = admin.get("/admin/businesses/new").text
+    assert '/static/js/app.js?v=3.1.0' in form
     assert '<option value="healthcare">Healthcare</option>' in form
     for label in ("Skin &amp; Hair Clinic", "Hair Transplant Clinic", "Dental Clinic", "General Medical Clinic",
                   "Dermatology Clinic", "Other Healthcare Service"):

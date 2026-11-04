@@ -5,7 +5,8 @@ import type { Business, Feedback } from '../types';
 import { textOn } from '../lib/qr';
 import { safeHex } from '../lib/validate';
 
-export const ASSET_V = '3.0.0';
+// Bump whenever a cacheable static asset changes. Production serves assets for 30 days.
+export const ASSET_V = '3.1.0';
 
 export const Icon: FC<{ name: string; size?: number; cls?: string; label?: string }> = ({ name, size = 18, cls = '', label }) => (
   <svg class={`icon ${cls}`} width={size} height={size} aria-hidden={label ? undefined : 'true'} role={label ? 'img' : undefined} aria-label={label} focusable="false">

@@ -128,8 +128,8 @@ def test_healthcare_business_type_is_conditional(browser, site):
     page.select_option("#industry", "healthcare")
     assert field.is_visible() and page.locator("#business_type").is_enabled()
     assert page.locator("#business_type option").all_text_contents() == [
-        "Skin & Hair Clinic", "Hair Transplant Clinic", "Dental Clinic", "General Medical Clinic",
-        "Dermatology Clinic", "Other Healthcare Service",
+        "Skin & Hair Clinic", "Hair Transplant Clinic", "Dermatology Clinic", "Dental Clinic",
+        "General Medical Clinic", "Other Healthcare Service",
     ]
     page.select_option("#business_type", "hair_transplant_clinic")
     page.select_option("#industry", "retail")
