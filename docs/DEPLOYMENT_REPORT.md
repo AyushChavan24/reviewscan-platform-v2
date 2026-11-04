@@ -10,7 +10,7 @@ Report date: 2026-11-04 (Asia/Calcutta).
 - Cloudflare account ID: `a8df4bdc3d7c337fb3896f2e63138e29`
 - Worker: `reviewscan`
 - Production URL: https://reviewscan.reviewscanhq.workers.dev
-- Active Cloudflare version: `4261417c-97df-4a54-925b-cfab2ac53cf4`
+- Production version used for the recorded live tests: `4261417c-97df-4a54-925b-cfab2ac53cf4` (a final synchronization deployment is recorded in the handoff)
 - D1 database: `reviewscan` (`028e0a02-584e-4e16-9b5b-0bdc17a82ec2`)
 - Workers AI binding/model: `AI` / `@cf/google/gemma-4-26b-a4b-it`
 
