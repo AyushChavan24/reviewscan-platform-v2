@@ -120,6 +120,23 @@ def test_public_and_error_screens(browser, site):
     shot(desk, "login-1440", full=False)
 
 
+def test_healthcare_business_type_is_conditional(browser, site):
+    page = make_page(browser, site, who=(ADMIN_EMAIL, PASSWORD))
+    page.goto("/admin/businesses/new")
+    field = page.locator("#business-type-field")
+    assert field.is_hidden() and page.locator("#business_type").is_disabled()
+    page.select_option("#industry", "healthcare")
+    assert field.is_visible() and page.locator("#business_type").is_enabled()
+    assert page.locator("#business_type option").all_text_contents() == [
+        "Skin & Hair Clinic", "Hair Transplant Clinic", "Dental Clinic", "General Medical Clinic",
+        "Dermatology Clinic", "Other Healthcare Service",
+    ]
+    page.select_option("#business_type", "hair_transplant_clinic")
+    page.select_option("#industry", "retail")
+    assert field.is_hidden() and page.locator("#business_type").is_disabled()
+    page.context.close()
+
+
 # ---------------------------------------------------------------- customer flows
 
 @pytest.mark.parametrize("rating", [1, 2, 3, 4, 5])

@@ -139,9 +139,9 @@ adminRoutes.post('/admin/businesses/new', async (c) => {
   const v = parsed.values;
   const now = nowIso();
   const created = await first<Business>(c.env.DB,
-    `INSERT INTO businesses (slug, name, industry, location, website, google_review_url, owner_email, logo_url, accent, welcome_message, active, monthly_ai_allowance, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-    v.slug, v.name, v.industry, v.location, v.website, v.google_review_url, v.owner_email, v.logo_url, v.accent, v.welcome_message, v.active ? 1 : 0, v.monthly_ai_allowance, now, now);
+    `INSERT INTO businesses (slug, name, industry, business_type, location, website, google_review_url, owner_email, logo_url, accent, welcome_message, active, monthly_ai_allowance, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+    v.slug, v.name, v.industry, v.business_type, v.location, v.website, v.google_review_url, v.owner_email, v.logo_url, v.accent, v.welcome_message, v.active ? 1 : 0, v.monthly_ai_allowance, now, now);
   if (!created) throw new HttpError(500, 'The business could not be saved.');
   await c.env.DB.batch([
     ...replaceSuggestionStatements(c.env.DB, created.id, defaultSuggestions(v.industry, v.name), now),
@@ -188,11 +188,11 @@ adminRoutes.post('/admin/businesses/:id/edit', async (c) => {
       <BusinessForm csrf={auth.csrf} business={b} values={parsed.values} errors={parsed.errors} />, 422);
   }
   const v = parsed.values;
-  const changed = (['name', 'industry', 'location', 'website', 'google_review_url', 'owner_email', 'logo_url', 'accent', 'welcome_message', 'monthly_ai_allowance'] as const).filter((k) => b[k] !== v[k]);
+  const changed = (['name', 'industry', 'business_type', 'location', 'website', 'google_review_url', 'owner_email', 'logo_url', 'accent', 'welcome_message', 'monthly_ai_allowance'] as const).filter((k) => b[k] !== v[k]);
   if (Boolean(b.active) !== v.active) changed.push('active' as never);
   await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE businesses SET name = ?, industry = ?, location = ?, website = ?, google_review_url = ?, owner_email = ?, logo_url = ?, accent = ?, welcome_message = ?, active = ?, monthly_ai_allowance = ?, updated_at = ? WHERE id = ?`)
-      .bind(v.name, v.industry, v.location, v.website, v.google_review_url, v.owner_email, v.logo_url, v.accent, v.welcome_message, v.active ? 1 : 0, v.monthly_ai_allowance, nowIso(), b.id),
+    c.env.DB.prepare(`UPDATE businesses SET name = ?, industry = ?, business_type = ?, location = ?, website = ?, google_review_url = ?, owner_email = ?, logo_url = ?, accent = ?, welcome_message = ?, active = ?, monthly_ai_allowance = ?, updated_at = ? WHERE id = ?`)
+      .bind(v.name, v.industry, v.business_type, v.location, v.website, v.google_review_url, v.owner_email, v.logo_url, v.accent, v.welcome_message, v.active ? 1 : 0, v.monthly_ai_allowance, nowIso(), b.id),
     ...(changed.length ? [audit(c.env.DB, auth.user, 'business.updated', 'business', b.id, changed.join(', '))] : []),
   ]);
   return c.redirect(`/admin/businesses/${b.id}?notice=saved`, 303);

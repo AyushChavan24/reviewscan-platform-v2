@@ -2,7 +2,7 @@
 import type { FC } from 'hono/jsx';
 import type { AuditEntry, Auth, Business, Feedback, User } from '../../types';
 import type { BusinessValues } from '../../lib/businesses';
-import { INDUSTRIES, type Suggestion } from '../../lib/suggestions';
+import { HEALTHCARE_BUSINESS_TYPES, INDUSTRIES, type Suggestion } from '../../lib/suggestions';
 import { safeHex } from '../../lib/validate';
 import { textOn } from '../../lib/qr';
 import { Alert, Csrf, Empty, FieldError, Icon, Monogram, Pager, type PageInfo, StatusBadge, Time, invalid, ago } from '../components';
@@ -206,6 +206,11 @@ export const BusinessForm: FC<{ csrf: string; business?: Business; values: Parti
                 <div class="field"><label for="industry">Industry</label>
                   <select class="select" id="industry" name="industry" {...invalid(errors, 'industry')}>{Object.entries(INDUSTRIES).map(([k, label]) => <option value={k} selected={(v.industry || 'general') === k}>{label}</option>)}</select>
                   <p class="hint">{business ? 'Used if you reset suggestions.' : 'Picks a starting set of review suggestions.'}</p>{err('industry')}</div>
+                <div class="field" id="business-type-field" hidden={v.industry !== 'healthcare'}><label for="business_type">Business type</label>
+                  <select class="select" id="business_type" name="business_type" required={v.industry === 'healthcare'} disabled={v.industry !== 'healthcare'} {...invalid(errors, 'business_type')}>
+                    {Object.entries(HEALTHCARE_BUSINESS_TYPES).map(([k, label]) => <option value={k} selected={(v.business_type || 'skin_hair_clinic') === k}>{label}</option>)}
+                  </select>
+                  <p class="hint">Used to give the AI safe business context. It does not add medical claims.</p>{err('business_type')}</div>
                 <div class="field"><label for="location">Location <span class="optional">(optional)</span></label>
                   <input class="input" id="location" name="location" maxlength={120} value={v.location || ''} placeholder="Pune, Maharashtra" /></div>
               </div>

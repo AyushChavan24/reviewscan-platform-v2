@@ -158,6 +158,56 @@ def test_edit_keeps_slug_permanent(server, admin):
     assert "name" in server.query("SELECT detail FROM audit_logs WHERE action = 'business.updated' AND target_id = ?", biz["id"])[0]["detail"]
 
 
+def test_healthcare_business_type_tags_edit_and_grounded_generation(server, admin):
+    form = admin.get("/admin/businesses/new").text
+    assert '<option value="healthcare">Healthcare</option>' in form
+    for label in ("Skin &amp; Hair Clinic", "Hair Transplant Clinic", "Dental Clinic", "General Medical Clinic",
+                  "Dermatology Clinic", "Other Healthcare Service"):
+        assert label in form
+
+    token = csrf_from(form)
+    invalid = admin.post("/admin/businesses/new", data={"csrf_token": token, "name": "Health Clinic", "slug": unique("health-invalid"),
+                                                        "industry": "healthcare", "business_type": "spa", "accent": "#5036F5"})
+    assert invalid.status_code == 422 and "Choose a healthcare business type" in invalid.text
+
+    biz = create_business(admin, name="Clear Care Clinic", industry="healthcare", business_type="skin_hair_clinic")
+    row = server.query("SELECT industry, business_type FROM businesses WHERE id = ?", biz["id"])[0]
+    assert row == {"industry": "healthcare", "business_type": "skin_hair_clinic"}
+    assert len(server.query("SELECT id FROM review_suggestions WHERE business_id = ?", biz["id"])) == 8
+
+    public = new_client(server).get(f"/r/{biz['slug']}").text
+    for heading in ("Consultation", "Staff", "Clinic", "Service", "Improvements"):
+        assert f"<legend>{heading}</legend>" in public
+    for tag in ("Doctor explained clearly", "Helpful reception", "Clean clinic", "Good follow-up",
+                "Long waiting time", "Appointment delays", "Communication could improve", "Pricing concerns"):
+        assert tag in public
+    assert "Loved the result" not in public
+
+    c = new_client(server)
+    body = {"rating": 3, "tags": ["Doctor explained clearly", "Pricing concerns"], "comments": "", "length": "short",
+            "regenerate": False, "token": form_token(biz["slug"])}
+    generated = c.post(f"/api/r/{biz['slug']}/generate", json=body)
+    assert generated.status_code == 200, generated.text
+    review = generated.json()["review"].lower()
+    assert "doctor explained clearly" in review and "pricing concerns" in review
+    for unsupported in ("diagnosis", "treatment", "cured", "successful procedure", "patient"):
+        assert unsupported not in review
+    rejected = c.post(f"/api/r/{biz['slug']}/generate", json={**body, "tags": ["Loved the result", "Clean clinic"]})
+    assert rejected.status_code == 422
+
+    edit_token = csrf_from(admin.get(f"/admin/businesses/{biz['id']}/edit").text)
+    edited = admin.post(f"/admin/businesses/{biz['id']}/edit", data={"csrf_token": edit_token, "name": "Clear Care Clinic",
+        "industry": "healthcare", "business_type": "dental_clinic", "accent": "#5036F5", "active": "on"})
+    assert edited.status_code == 303
+    assert server.query("SELECT business_type FROM businesses WHERE id = ?", biz["id"])[0]["business_type"] == "dental_clinic"
+
+    edit_token = csrf_from(admin.get(f"/admin/businesses/{biz['id']}/edit").text)
+    changed_industry = admin.post(f"/admin/businesses/{biz['id']}/edit", data={"csrf_token": edit_token, "name": "Clear Care Clinic",
+        "industry": "retail", "business_type": "dental_clinic", "accent": "#5036F5", "active": "on"})
+    assert changed_industry.status_code == 303
+    assert server.query("SELECT business_type FROM businesses WHERE id = ?", biz["id"])[0]["business_type"] == ""
+
+
 def test_activation_controls_public_page(server, admin):
     biz = create_business(admin)
     token = csrf_from(admin.get(f"/admin/businesses/{biz['id']}").text)

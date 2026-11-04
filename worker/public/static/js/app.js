@@ -173,6 +173,19 @@
   }
 
   const preview = $('#preview');
+  const industry = $('#industry');
+  const businessTypeField = $('#business-type-field');
+  const businessType = $('#business_type');
+  if (industry && businessTypeField && businessType) {
+    const syncBusinessType = () => {
+      const healthcare = industry.value === 'healthcare';
+      businessTypeField.hidden = !healthcare;
+      businessType.disabled = !healthcare;
+      businessType.required = healthcare;
+    };
+    industry.addEventListener('change', syncBusinessType);
+    syncBusinessType();
+  }
   if (preview) {
     const accent = $('#accent');
     const picker = $('#accent-picker');

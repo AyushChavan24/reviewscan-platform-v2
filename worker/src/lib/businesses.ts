@@ -1,15 +1,16 @@
 /** Business form parsing, slug uniqueness and search. */
 import type { Business } from '../types';
 import { first } from './db';
-import { INDUSTRIES } from './suggestions';
+import { HEALTHCARE_BUSINESS_TYPES, INDUSTRIES } from './suggestions';
 import { RESERVED_SLUGS, googleReviewUrlOk, hexOk, httpsUrlOk, normalizeEmail, oneLine, slugOk, slugify } from './validate';
 
-export const BUSINESS_FIELDS = ['name', 'slug', 'industry', 'location', 'website', 'google_review_url', 'owner_email', 'logo_url', 'accent', 'welcome_message'] as const;
+export const BUSINESS_FIELDS = ['name', 'slug', 'industry', 'business_type', 'location', 'website', 'google_review_url', 'owner_email', 'logo_url', 'accent', 'welcome_message'] as const;
 
 export interface BusinessValues {
   name: string;
   slug: string;
   industry: string;
+  business_type: string;
   location: string;
   website: string;
   google_review_url: string;
@@ -43,6 +44,7 @@ export async function parseBusinessForm(db: D1Database, form: Record<string, unk
     name: oneLine(get('name'), 200),
     slug: get('slug').toLowerCase(),
     industry: get('industry') || 'general',
+    business_type: get('business_type'),
     location: oneLine(get('location'), 120),
     website: get('website'),
     google_review_url: get('google_review_url'),
@@ -77,6 +79,11 @@ export async function parseBusinessForm(db: D1Database, form: Record<string, unk
   if (!hexOk(v.accent)) e.accent = 'Use a six-digit hex colour such as #5036F5.';
   else v.accent = v.accent.toUpperCase();
   if (!(v.industry in INDUSTRIES)) e.industry = 'Choose an industry from the list.';
+  if (v.industry === 'healthcare') {
+    if (!(v.business_type in HEALTHCARE_BUSINESS_TYPES)) e.business_type = 'Choose a healthcare business type from the list.';
+  } else {
+    v.business_type = '';
+  }
   if (v.welcome_message.length > 200) e.welcome_message = 'Keep the welcome message under 200 characters.';
   if (!Number.isInteger(v.monthly_ai_allowance) || v.monthly_ai_allowance < 0 || v.monthly_ai_allowance > 10000) {
     e.monthly_ai_allowance = 'Enter a monthly AI allowance from 0 to 10,000.';

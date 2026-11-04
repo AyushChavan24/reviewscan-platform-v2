@@ -6,6 +6,7 @@ export interface Business {
   slug: string;
   name: string;
   industry: string;
+  business_type: string;
   location: string;
   website: string;
   google_review_url: string;

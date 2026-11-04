@@ -7,9 +7,19 @@ export const INDUSTRIES: Record<string, string> = {
   digital_marketing: 'Digital marketing',
   restaurant: 'Restaurant & café',
   beauty: 'Beauty & wellness',
+  healthcare: 'Healthcare',
   hotel: 'Hotel & hospitality',
   retail: 'Retail & shop',
   services: 'Professional services',
+};
+
+export const HEALTHCARE_BUSINESS_TYPES: Record<string, string> = {
+  skin_hair_clinic: 'Skin & Hair Clinic',
+  hair_transplant_clinic: 'Hair Transplant Clinic',
+  dental_clinic: 'Dental Clinic',
+  general_medical_clinic: 'General Medical Clinic',
+  dermatology_clinic: 'Dermatology Clinic',
+  other_healthcare_service: 'Other Healthcare Service',
 };
 
 type Pack = [title: string, category: string, text: string][];
@@ -48,6 +58,16 @@ const BEAUTY: Pack = [
   ['Friendly staff', 'Service', 'Everyone at {business} was friendly and professional.'],
   ['Would recommend', 'Overall', 'I would recommend {business} to friends looking for a good salon.'],
 ];
+const HEALTHCARE: Pack = [
+  ['Clear explanation', 'Consultation', 'The doctor at {business} explained the information clearly and answered my questions.'],
+  ['Helpful consultation', 'Consultation', 'I found the consultation helpful and felt listened to.'],
+  ['Professional team', 'Staff', 'The team at {business} was professional and communicated clearly.'],
+  ['Helpful reception', 'Staff', 'The reception team was helpful when arranging my appointment.'],
+  ['Clean clinic', 'Clinic', 'The clinic was clean and the environment felt comfortable.'],
+  ['Easy booking', 'Clinic', 'Booking my appointment was easy and well organised.'],
+  ['Good follow-up', 'Service', 'The follow-up communication from {business} was clear and helpful.'],
+  ['Well organised', 'Service', 'My appointment was well organised from arrival to follow-up.'],
+];
 const RETAIL: Pack = [
   ['Good selection', 'Products', '{business} had a good selection of products to choose from.'],
   ['Helpful staff', 'Service', 'The staff helped me find exactly what I was looking for.'],
@@ -66,7 +86,7 @@ const SERVICES: Pack = [
   ['Easy to work with', 'Experience', 'Working with {business} was straightforward and stress-free.'],
   ['Would recommend', 'Overall', 'I would recommend {business} to anyone needing similar help.'],
 ];
-const PACKS: Record<string, Pack> = { general: GENERAL, restaurant: RESTAURANT, beauty: BEAUTY, retail: RETAIL, services: SERVICES };
+const PACKS: Record<string, Pack> = { general: GENERAL, restaurant: RESTAURANT, beauty: BEAUTY, healthcare: HEALTHCARE, retail: RETAIL, services: SERVICES };
 
 export interface Suggestion {
   title: string;

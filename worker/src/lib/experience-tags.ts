@@ -15,6 +15,13 @@ export const EXPERIENCE_TAGS: Record<string, TagGroup[]> = {
     { name: 'Studio', tags: ['Clean studio', 'Relaxing atmosphere', 'Comfortable experience', 'Good hygiene'] },
     { name: 'Value', tags: COMMON_VALUE },
   ],
+  healthcare: [
+    { name: 'Consultation', tags: ['Doctor explained clearly', 'Helpful consultation', 'Listened carefully'] },
+    { name: 'Staff', tags: ['Friendly staff', 'Professional team', 'Helpful reception'] },
+    { name: 'Clinic', tags: ['Clean clinic', 'Comfortable environment', 'Easy appointment booking'] },
+    { name: 'Service', tags: ['Clear communication', 'Good follow-up', 'Well-organized appointment'] },
+    { name: 'Improvements', tags: ['Long waiting time', 'Appointment delays', 'Communication could improve', 'Pricing concerns'] },
+  ],
   hotel: [
     { name: 'Room', tags: ['Clean room', 'Comfortable bed', 'Spacious room', 'Room matched expectations', 'Room could be cleaner', 'Room needs maintenance'] },
     { name: 'Service', tags: ['Welcoming staff', 'Helpful team', 'Quick check-in', 'Professional service', 'Slow check-in', 'Service could improve'] },
