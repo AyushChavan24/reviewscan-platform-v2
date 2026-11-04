@@ -51,6 +51,8 @@ Production checks:
 
 The first production AI request returned `AI_EMPTY`. Cloudflare's current Gemma chat-completion response places text at `choices[0].message.content`, while the implementation only parsed the legacy `response` field. Commit `0b9bc67` added current and legacy parsing and changed the request to `max_completion_tokens`; type/tests/build passed and version `4261417c-97df-4a54-925b-cfab2ac53cf4` was deployed. The single controlled retry passed. D1 records two failed diagnostic attempts and one successful attempt.
 
+A final synchronization command was once invoked from the repository root, where no Wrangler configuration/assets directory exists, and correctly failed before upload. It was rerun from `worker/`, the configured project directory, and deployed successfully; no production rollback or partial upload was required.
+
 No Google review was submitted. Tests only verified the handoff URL and customer-controlled copy/edit flow.
 
 ## Verification not completed
