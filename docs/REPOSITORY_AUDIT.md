@@ -54,10 +54,9 @@ The old `review_suggestions` editor, owner feedback inbox, notification stack, a
 - Fixed: no prior AI prompt boundary, AI input validation, generation throttling, payload limit, minimal AI retention, or stale quota reservation cleanup.
 - Remaining: operator authentication is application-managed rather than Cloudflare Access. It is verified server-side and fail-closed, but Access can be added as an outer control. External logo URLs remain allowed by CSP and can disclose a page view to the logo host.
 
-## Deployment blockers
+## Deployment follow-up
 
-- Apply migration `0002_ai_review_assistant.sql` before deploying code.
-- Confirm the existing D1 ID and `PUBLIC_BASE_URL` in `worker/wrangler.jsonc`; these were pre-existing local changes and were not independently verified.
-- Set `SECRET_KEY` and `SETUP_TOKEN` as secrets. Configure optional email secrets only if email is retained.
-- A live Cloudflare AI call and public deployment require account credentials and were not performed during this audit.
-- A real Google review URL must be entered per business; seed data intentionally uses no real destination.
+- Migration `0002_ai_review_assistant.sql` was safely applied to the existing D1 database and Wrangler reports no pending migrations.
+- The D1 ID, `PUBLIC_BASE_URL`, secret presence, public deployment, and one bounded live Cloudflare AI call were verified during production deployment.
+- Existing businesses and their configured Google destinations were preserved; no production customer data was invented or overwritten.
+- Authorized production admin CRUD, authenticated QR download/physical scan, SMTP delivery, and Cloudflare's one-time native GitHub integration authorization remain operator checks. See `docs/DEPLOYMENT_REPORT.md`.

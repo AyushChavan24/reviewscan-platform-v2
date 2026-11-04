@@ -44,4 +44,4 @@ Non-secret: `ENVIRONMENT`, `PUBLIC_BASE_URL`, `AI_PROVIDER`, `AI_MODEL`, `AI_GLO
 
 Secrets: `SECRET_KEY`, one-time `SETUP_TOKEN`, and whichever of `SMTP_PASSWORD` or `RESEND_API_KEY` is used. Never commit them.
 
-Live deployment, the configured workers.dev hostname, D1 ID, email delivery, and a real AI inference were not verified without production credentials.
+Production is deployed at `https://reviewscan.reviewscanhq.workers.dev`; the D1 migration and one bounded real AI inference were verified. Authorized operator/QR download, physical scan, SMTP delivery, and native Git build integration remain operator checks. See `docs/DEPLOYMENT_REPORT.md` for evidence and exact outstanding steps.
